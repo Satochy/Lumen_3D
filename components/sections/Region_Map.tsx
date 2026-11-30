@@ -41,20 +41,85 @@ const CITIES: CityMarker[] = [
 
 type RegionMapProps = {
   className?: string;
+  lockedCity?: string | null;
+  isDimmed?: boolean;
+  interactive?: boolean;
 };
 
-export default function Region_Map({ className = '' }: RegionMapProps) {
+export const REGIONAL_CITIES = [
+  { id: 'itapetininga', name: 'Itapetininga', isHome: true },
+  { id: 'alambari', name: 'Alambari', isHome: false },
+  { id: 'angatuba', name: 'Angatuba', isHome: false },
+  { id: 'buri', name: 'Buri', isHome: false },
+  { id: 'campina-do-monte-alegre', name: 'Campina do Monte Alegre', isHome: false },
+  { id: 'capao-bonito', name: 'Capão Bonito', isHome: false },
+  { id: 'capela-do-alto', name: 'Capela do Alto', isHome: false },
+  { id: 'guarei', name: 'Guareí', isHome: false },
+  { id: 'pilar-do-sul', name: 'Pilar do Sul', isHome: false },
+  { id: 'sao-miguel-arcanjo', name: 'São Miguel Arcanjo', isHome: false },
+  { id: 'sarapui', name: 'Sarapuí', isHome: false },
+  { id: 'tatui', name: 'Tatuí', isHome: false },
+] as const;
+
+export function normalizeCityName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+export function findRegionalCity(query?: string | null) {
+  if (!query) return null;
+  const normalized = normalizeCityName(query);
+  if (!normalized) return null;
+
+  return (
+    REGIONAL_CITIES.find(
+      (c) =>
+        normalizeCityName(c.name) === normalized ||
+        normalizeCityName(c.id) === normalized
+    ) || null
+  );
+}
+
+export default function Region_Map({
+  className = '',
+  lockedCity = null,
+  isDimmed = false,
+  interactive = true,
+}: RegionMapProps) {
   const [hoveredCity, setHoveredCity] = useState<string | null>(null);
 
-  const activeCityObj = CITIES.find((c) => c.id === hoveredCity);
-  const isHomeHovered = hoveredCity === HOME.id;
+  const matchedLockedCity = findRegionalCity(lockedCity);
+  const isLocked = Boolean(matchedLockedCity);
+
+  const activeCityId = isDimmed
+    ? null
+    : isLocked
+      ? matchedLockedCity?.id
+      : interactive
+        ? hoveredCity
+        : null;
+
+  const activeCityObj = CITIES.find((c) => c.id === activeCityId);
+  const isHomeActive = activeCityId === HOME.id;
 
   const handleCityClick = (id: string) => {
+    if (!interactive || isLocked) return;
     setHoveredCity((prev) => (prev === id ? null : id));
   };
 
+  const showBadge = interactive || Boolean(matchedLockedCity);
+
   return (
-    <div className={`relative w-full max-w-2xl mx-auto rounded-2xl overflow-hidden shadow-2xl border border-cyan-900/50 bg-[#050811] select-none ${className}`}>
+    <div
+      className={`relative w-full max-w-2xl mx-auto rounded-2xl overflow-hidden shadow-2xl border border-cyan-900/50 bg-[#050811] select-none transition-opacity duration-300 ${
+        isDimmed ? 'opacity-30' : 'opacity-100'
+      } ${className}`}
+    >
       <style jsx global>{`
         @keyframes routeDash {
           to {
@@ -66,24 +131,30 @@ export default function Region_Map({ className = '' }: RegionMapProps) {
         }
       `}</style>
 
-      {/* Indicador Itapetininga */}
-      <div className="absolute top-1.5 left-1.5 sm:top-3 sm:left-3 z-20 bg-[#050811]/85 backdrop-blur-md border border-cyan-500/40 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl flex items-center gap-1.5 sm:gap-2 shadow-lg pointer-events-none">
-        <span className="relative flex h-2 w-2 sm:h-2.5 sm:w-2.5">
-          <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2 w-2 sm:h-2.5 sm:w-2.5 bg-cyan-500"></span>
-        </span>
-        <span className="text-[9px] sm:text-[11px] font-bold text-cyan-300">Itapetininga - SP</span>
-      </div>
+      {/* Indicador Itapetininga / Cidade Travada */}
+      {showBadge && (
+        <div className="absolute top-1.5 left-1.5 sm:top-3 sm:left-3 z-20 bg-[#050811]/85 backdrop-blur-md border border-cyan-500/40 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl flex items-center gap-1.5 sm:gap-2 shadow-lg pointer-events-none">
+          {!isDimmed && (
+            <span className="relative flex h-2 w-2 sm:h-2.5 sm:w-2.5">
+              <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 sm:h-2.5 sm:w-2.5 bg-cyan-500"></span>
+            </span>
+          )}
+          <span className="text-[9px] sm:text-[11px] font-bold text-cyan-300">
+            {matchedLockedCity ? `${matchedLockedCity.name} - SP` : 'Itapetininga - SP'}
+          </span>
+        </div>
+      )}
 
       {/* Legenda */}
       <div className="absolute bottom-1.5 left-1.5 sm:bottom-3 sm:left-3 z-20 flex flex-col gap-0.5 sm:gap-1 text-[9px] sm:text-[10px] px-2 py-1 sm:px-2.5 sm:py-1.5 pointer-events-none">
         <span className="flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-cyan-400" />
-          Frete grátis
+          Matriz
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full border border-cyan-400/80" />
-          Condições especiais
+          Frete grátis
         </span>
       </div>
 
@@ -102,7 +173,9 @@ export default function Region_Map({ className = '' }: RegionMapProps) {
 
         <svg
           viewBox="0 0 1000 892"
-          className="absolute inset-0 w-full h-full overflow-visible"
+          className={`absolute inset-0 w-full h-full overflow-visible select-none ${
+            !interactive ? 'pointer-events-none' : ''
+          }`}
         >
           {activeCityObj && (
             <g className="pointer-events-none">
@@ -130,23 +203,24 @@ export default function Region_Map({ className = '' }: RegionMapProps) {
 
           {CITIES.map((city) => {
             const isArrayName = Array.isArray(city.name);
-            const isHovered = hoveredCity === city.id;
+            const isItemActive = activeCityId === city.id;
+            const canInteract = interactive && !isLocked;
 
             return (
               <g
                 key={city.id}
-                className="cursor-pointer transition-transform duration-300 ease-out"
+                className={`${canInteract ? 'cursor-pointer' : 'cursor-default pointer-events-none'} transition-transform duration-300 ease-out`}
                 style={{
                   transformOrigin: `${city.x}px ${city.y}px`,
-                  transform: isHovered ? 'scale(1.15) translateY(-6px)' : 'scale(1) translateY(0)',
+                  transform: isItemActive ? 'scale(1.15) translateY(-6px)' : 'scale(1) translateY(0)',
                 }}
-                onMouseEnter={() => setHoveredCity(city.id)}
-                onMouseLeave={() => setHoveredCity(null)}
-                onClick={() => handleCityClick(city.id)}
+                onMouseEnter={canInteract ? () => setHoveredCity(city.id) : undefined}
+                onMouseLeave={canInteract ? () => setHoveredCity(null) : undefined}
+                onClick={canInteract ? () => handleCityClick(city.id) : undefined}
               >
                 <circle cx={city.x} cy={city.y} r="40" className="fill-transparent" />
 
-                {isHovered && (
+                {isItemActive && (
                   <circle cx={city.x} cy={city.y} r="14" className="fill-cyan-400/30 blur-sm transition-all" />
                 )}
 
@@ -155,7 +229,7 @@ export default function Region_Map({ className = '' }: RegionMapProps) {
                   cy={city.y}
                   r="6.0"
                   className={`transition-all duration-300 ${
-                    isHovered
+                    isItemActive
                       ? 'fill-cyan-400 stroke-cyan-100 stroke-[3.5] drop-shadow-[0_0_10px_rgba(34,211,238,1)]'
                       : 'fill-none stroke-cyan-400 stroke-[2.7]'
                   }`}
@@ -167,7 +241,7 @@ export default function Region_Map({ className = '' }: RegionMapProps) {
                   textAnchor={city.anchor}
                   style={{ fontSize: '22px' }}
                   className={`transition-all duration-300 font-semibold tracking-wide select-none ${
-                    isHovered
+                    isItemActive
                       ? 'fill-white drop-shadow-[0_0_12px_rgba(34,211,238,0.95)]'
                       : 'fill-slate-100 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]'
                   }`}
@@ -187,14 +261,14 @@ export default function Region_Map({ className = '' }: RegionMapProps) {
           })}
 
           <g
-            className="cursor-pointer transition-transform duration-300 ease-out"
+            className={`${interactive && !isLocked ? 'cursor-pointer' : 'cursor-default pointer-events-none'} transition-transform duration-300 ease-out`}
             style={{
               transformOrigin: `${HOME.x}px ${HOME.y}px`,
-              transform: isHomeHovered ? 'scale(1.12) translateY(-4px)' : 'scale(1) translateY(0)',
+              transform: isHomeActive ? 'scale(1.12) translateY(-4px)' : 'scale(1) translateY(0)',
             }}
-            onMouseEnter={() => setHoveredCity(HOME.id)}
-            onMouseLeave={() => setHoveredCity(null)}
-            onClick={() => handleCityClick(HOME.id)}
+            onMouseEnter={interactive && !isLocked ? () => setHoveredCity(HOME.id) : undefined}
+            onMouseLeave={interactive && !isLocked ? () => setHoveredCity(null) : undefined}
+            onClick={interactive && !isLocked ? () => handleCityClick(HOME.id) : undefined}
           >
             <circle cx={HOME.x} cy={HOME.y} r="50" className="fill-transparent" />
             <circle
@@ -202,7 +276,7 @@ export default function Region_Map({ className = '' }: RegionMapProps) {
               cy={HOME.y}
               r="18"
               className={`transition-opacity duration-300 fill-cyan-400/30 blur-md ${
-                isHomeHovered ? 'opacity-100' : 'opacity-40'
+                isHomeActive ? 'opacity-100' : 'opacity-40'
               }`}
             />
             <circle
@@ -210,7 +284,7 @@ export default function Region_Map({ className = '' }: RegionMapProps) {
               cy={HOME.y}
               r="10.0"
               className={`transition-all duration-300 ${
-                isHomeHovered
+                isHomeActive
                   ? 'fill-cyan-300 stroke-white stroke-[2.5] drop-shadow-[0_0_14px_rgba(34,211,238,1)]'
                   : 'fill-cyan-400 stroke-slate-950 stroke-[2]'
               }`}
@@ -221,7 +295,7 @@ export default function Region_Map({ className = '' }: RegionMapProps) {
               textAnchor="middle"
               style={{ fontSize: '15px' }}
               className={`transition-all duration-300 font-bold tracking-widest fill-cyan-200 uppercase drop-shadow-[0_0_8px_rgba(34,211,238,0.9)] ${
-                isHomeHovered ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                isHomeActive ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             >
               (SEDE)
@@ -232,7 +306,7 @@ export default function Region_Map({ className = '' }: RegionMapProps) {
               textAnchor="middle"
               style={{ fontSize: '22px' }}
               className={`transition-all duration-300 font-bold tracking-wider uppercase select-none ${
-                isHomeHovered
+                isHomeActive
                   ? 'fill-white drop-shadow-[0_0_12px_rgba(34,211,238,1)]'
                   : 'fill-cyan-300 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]'
               }`}

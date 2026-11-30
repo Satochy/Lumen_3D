@@ -1,10 +1,8 @@
 import RegionMap from './Region_Map';
-import { Truck, CheckCircle2, Compass, MapPin } from 'lucide-react';
-import { siteConfig, whatsappDeliveryMessage } from '@/lib/config';
+import { Truck, CheckCircle2, Compass } from 'lucide-react';
+import Delivery_Check_Trigger from './Delivery_Check_Trigger';
 
 export default function Delivery_Section() {
-  const whatsappUrl = `https://wa.me/${siteConfig.whatsapp.atendimento.number}?text=${encodeURIComponent(whatsappDeliveryMessage)}`;
-
   return (
     <section data-reveal className="py-16 md:py-20 border-t border-cyan-950/80 bg-[#060913] relative overflow-hidden">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
@@ -64,15 +62,7 @@ export default function Delivery_Section() {
 
               {/* CTA: Animação e comportamento idênticos aos botões da Hero */}
               <div className="pt-2">
-                <a
-                  href={whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-fx hover-btn-bounce w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs sm:text-sm rounded-xl shadow-lg shadow-cyan-500/20"
-                >
-                  <MapPin className="w-4 h-4" />
-                  <span>Consultar Meu Endereço</span>
-                </a>
+                <Delivery_Check_Trigger />
               </div>
             </div>
 

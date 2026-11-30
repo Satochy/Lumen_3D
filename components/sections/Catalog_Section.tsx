@@ -104,7 +104,11 @@ export default function Catalog_Section({ products }: CatalogSectionProps) {
 
                     {/* Botão Encomendar / Adicionar ao Carrinho */}
                     <div className="relative z-10">
-                      <AddToCartButton product={product} />
+                      <AddToCartButton
+                        product={product}
+                        labelOverride="Adicionar ao Carrinho"
+                        redirectTo="/marketplace"
+                      />
                     </div>
                   </div>
                 </div>

@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useCart } from '@/context/Cart_Context'
 
 interface AddToCartProduct {
@@ -17,7 +18,18 @@ interface AddToCartProduct {
   dimensions?: string | null
 }
 
-export function AddToCartButton({ product }: { product: AddToCartProduct }) {
+interface AddToCartButtonProps {
+  product: AddToCartProduct
+  labelOverride?: string
+  redirectTo?: string
+}
+
+export function AddToCartButton({
+  product,
+  labelOverride,
+  redirectTo,
+}: AddToCartButtonProps) {
+  const router = useRouter()
   const { addItem } = useCart()
   const isMadeToOrder = Boolean(product.isMadeToOrder)
   const availableStock =
@@ -30,7 +42,9 @@ export function AddToCartButton({ product }: { product: AddToCartProduct }) {
     (!product.productionDays || product.productionDays <= 0)
   const isSoldOut = (!isMadeToOrder && availableStock <= 0) || isMtoWithoutLeadTime
 
-  const handleAddToCart = () => {
+  const handleAddToCart = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
     if (isSoldOut) return
     addItem({
       productId: product.id,
@@ -44,6 +58,9 @@ export function AddToCartButton({ product }: { product: AddToCartProduct }) {
       weightGrams: product.weightGrams,
       dimensions: product.dimensions,
     })
+    if (redirectTo) {
+      router.push(redirectTo)
+    }
   }
 
   return (
@@ -57,9 +74,7 @@ export function AddToCartButton({ product }: { product: AddToCartProduct }) {
         ? 'Sob Consulta'
         : isSoldOut
           ? 'Esgotado'
-          : isMadeToOrder
-            ? 'Encomendar'
-            : 'Adicionar ao Carrinho'}
+          : labelOverride || (isMadeToOrder ? 'Encomendar' : 'Adicionar ao Carrinho')}
     </button>
   )
 }
