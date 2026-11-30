@@ -34,7 +34,8 @@ export default function Auth_Card({ initialMode = 'login' }: AuthCardProps) {
     setIsForgotPassword(false)
     setIsSignUp(targetSignUp)
     if (typeof window !== 'undefined') {
-      window.history.replaceState(null, '', targetSignUp ? '/register' : '/login')
+      const search = window.location.search
+      window.history.replaceState(null, '', (targetSignUp ? '/register' : '/login') + search)
     }
   }
 

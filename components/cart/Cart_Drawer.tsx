@@ -48,12 +48,14 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
   const [shippingLoading, setShippingLoading] = useState(false)
   const [shippingError, setShippingError] = useState<string | null>(null)
 
+  const handleClose = () => {
+    setIsShippingTabOpen(false)
+    onClose()
+  }
+
   // Dispara auto-cálculo SE o usuário logar e NÃO houver frete salvo no contexto
   useEffect(() => {
-    if (!isOpen) {
-      setIsShippingTabOpen(false)
-      return
-    }
+    if (!isOpen) return
 
     let isMounted = true
 
@@ -91,7 +93,7 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
             } else {
               setShippingOptions(result.options)
               if (result.options.length > 0) {
-                const freeOption = result.options.find((o: any) => o.isFree)
+                const freeOption = result.options.find((o: ShippingOption) => o.isFree)
                 const optionToSelect = freeOption || result.options[0]
                 setSelectedShippingId(optionToSelect.serviceId)
                 
@@ -119,7 +121,8 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
     return () => {
       isMounted = false
     }
-  }, [isOpen, cart.length, shipping]) // Depende de shipping também
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, cart.length, shipping])
 
   if (!isOpen) return null
 
@@ -184,40 +187,40 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
   }
 
   const handleGoToCartPage = () => {
-    onClose()
+    handleClose()
     router.push('/marketplace/cart')
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
-      <div className="flex-1" onClick={onClose} />
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/80 backdrop-blur-md">
+      <div className="flex-1" onClick={handleClose} />
 
-      <div className="w-full max-w-md bg-[#050811] border-l border-slate-800/80 p-4 sm:p-6 flex flex-col h-[100dvh] text-slate-100 shadow-2xl">
+      <div className="w-full max-w-md bg-[#050811]/95 border-l border-slate-800/80 p-6 sm:p-8 flex flex-col h-[100dvh] text-slate-100 shadow-2xl shadow-black/80 backdrop-blur-2xl">
         {isShippingTabOpen ? (
           <>
             <div className="flex items-center justify-between pb-4 border-b border-slate-800/80 shrink-0">
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <button
                   onClick={() => setIsShippingTabOpen(false)}
-                  className="mr-2 w-8 h-8 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition"
+                  className="mr-1 w-8 h-8 flex items-center justify-center rounded-xl bg-slate-900/90 border border-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
                   aria-label="Voltar para o carrinho"
                 >
                   ←
                 </button>
-                🚚 Opções de Entrega
+                Opções de Entrega
               </h2>
               <button
-                onClick={onClose}
+                onClick={handleClose}
                 aria-label="Fechar opções de entrega"
-                className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-400 hover:text-white text-sm font-bold transition"
+                className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:text-white text-sm font-bold bg-slate-900/60 border border-slate-800/60 transition cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="mt-6 flex-1 overflow-y-auto space-y-5 pr-2">
+            <div className="mt-6 flex-1 overflow-y-auto space-y-5 pr-1">
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
                   Informe seu CEP
                 </label>
                 <div className="flex gap-2">
@@ -228,18 +231,18 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
                     placeholder="00000-000"
                     maxLength={9}
                     aria-label="CEP para cálculo de frete"
-                    className="flex-1 px-4 py-3 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400 transition"
+                    className="flex-1 px-4 py-3 bg-slate-950/90 border border-slate-800 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400 transition"
                     disabled={shippingLoading}
                   />
                   <button
                     onClick={handleCalculateShipping}
                     disabled={!isValidCEP || shippingLoading}
-                    className="px-5 py-3 bg-cyan-500 text-slate-950 font-bold rounded-lg text-sm hover:bg-cyan-400 disabled:opacity-40 disabled:cursor-not-allowed transition whitespace-nowrap"
+                    className="px-5 py-3 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-xl text-xs transition-all shadow-lg shadow-cyan-600/20 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
                   >
                     {shippingLoading ? 'Calculando...' : 'Calcular'}
                   </button>
                 </div>
-                {shippingError && <p className="text-xs text-red-400 mt-1">{shippingError}</p>}
+                {shippingError && <p className="text-xs text-rose-400 mt-1">{shippingError}</p>}
               </div>
 
               {shippingOptions.length > 0 && (
@@ -247,10 +250,10 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
                   {shippingOptions.map((option) => (
                     <label
                       key={option.serviceId}
-                      className={`flex items-center justify-between p-4 rounded-xl border-2 transition cursor-pointer ${
+                      className={`flex items-center justify-between p-4 rounded-xl border transition cursor-pointer ${
                         selectedShippingId === option.serviceId
-                          ? 'border-cyan-400 bg-cyan-500/10'
-                          : 'border-slate-800 hover:border-slate-700 bg-slate-900/40'
+                          ? 'border-cyan-400 bg-cyan-950/30 ring-1 ring-cyan-400/50 shadow-md shadow-cyan-950/40'
+                          : 'border-slate-800 hover:border-slate-700 bg-slate-900/60'
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -260,15 +263,15 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
                           value={option.serviceId}
                           checked={selectedShippingId === option.serviceId}
                           onChange={() => setSelectedShippingId(option.serviceId)}
-                          className="w-5 h-5 text-cyan-500 border-slate-700 focus:ring-cyan-400 accent-cyan-500"
+                          className="w-4 h-4 text-cyan-500 border-slate-700 focus:ring-cyan-400 accent-cyan-500"
                         />
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-sm font-bold text-white">
+                            <span className="text-xs sm:text-sm font-bold text-white">
                               {option.serviceName}
                             </span>
                             {option.isFree && (
-                              <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full font-bold uppercase">
+                              <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
                                 Grátis
                               </span>
                             )}
@@ -279,7 +282,7 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
                           </div>
                         </div>
                       </div>
-                      <span className="text-sm font-black text-cyan-400 shrink-0">
+                      <span className="text-xs sm:text-sm font-black text-cyan-400 shrink-0">
                         {option.formattedPrice}
                       </span>
                     </label>
@@ -292,7 +295,7 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
               <button
                 onClick={handleConfirmShipping}
                 disabled={!selectedShippingId}
-                className="w-full py-3.5 bg-cyan-500 text-slate-950 font-bold rounded-xl text-sm hover:bg-cyan-400 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+                className="w-full py-3.5 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-xl text-xs sm:text-sm transition-all shadow-lg shadow-cyan-600/30 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 Confirmar Frete e Voltar
               </button>
@@ -305,15 +308,15 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
                 <span>🛒</span> Seu Carrinho ({totalItems})
               </h2>
               <button
-                onClick={onClose}
+                onClick={handleClose}
                 aria-label="Fechar carrinho"
-                className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-400 hover:text-white text-sm font-bold transition cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:text-white text-sm font-bold bg-slate-900/60 border border-slate-800/60 transition cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="mt-4 flex-1 overflow-y-auto space-y-3 pr-2">
+            <div className="mt-4 flex-1 overflow-y-auto space-y-3 pr-1">
               {cart.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-center space-y-3 opacity-60">
                   <span className="text-4xl">🛍️</span>
@@ -325,7 +328,7 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
                 cart.map((item) => (
                   <div
                     key={`${item.productId}-${item.variantId || 'base'}`}
-                    className="flex items-center justify-between bg-slate-900/60 p-3 rounded-xl border border-slate-800/80 gap-3"
+                    className="flex items-center justify-between bg-slate-900/60 p-3.5 rounded-xl border border-slate-800/80 gap-3 backdrop-blur-sm"
                   >
                     <div className="flex-1 min-w-0">
                       <h4 className="text-xs font-semibold text-white truncate">
@@ -342,7 +345,7 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
                           onClick={() =>
                             updateQuantity(item.productId, item.variantId, item.quantity - 1)
                           }
-                          className="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-white transition font-bold cursor-pointer"
+                          className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-white transition font-bold cursor-pointer"
                         >
                           -
                         </button>
@@ -353,14 +356,14 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
                           onClick={() =>
                             updateQuantity(item.productId, item.variantId, item.quantity + 1)
                           }
-                          className="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-white transition font-bold cursor-pointer"
+                          className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-white transition font-bold cursor-pointer"
                         >
                           +
                         </button>
                       </div>
                       <button
                         onClick={() => removeItem(item.productId, item.variantId)}
-                        className="text-[11px] text-red-400 hover:text-red-300 font-semibold px-2 py-2 transition cursor-pointer"
+                        className="text-[11px] text-rose-400 hover:text-rose-300 font-semibold px-2 py-1.5 transition cursor-pointer"
                       >
                         Remover
                       </button>
@@ -371,7 +374,7 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
             </div>
 
             <div className="pt-5 border-t border-slate-800/80 flex flex-col gap-4 shrink-0 mt-2">
-              <div className="space-y-3 bg-slate-900/40 p-4 rounded-xl border border-slate-800/50">
+              <div className="space-y-3 bg-slate-900/60 backdrop-blur-md p-4 rounded-xl border border-slate-800/70">
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-slate-400 text-xs font-medium">Subtotal</span>
                   <span className="text-sm font-semibold text-slate-200">
@@ -409,7 +412,7 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
                   )}
                 </div>
 
-                <div className="flex justify-between items-center text-lg border-t border-slate-800 pt-3 mt-1">
+                <div className="flex justify-between items-center text-lg border-t border-slate-800/80 pt-3 mt-1">
                   <span className="text-slate-300 font-medium text-sm">Total</span>
                   <span className="text-xl font-black text-cyan-400">
                     {formatCurrency(finalTotal)}
@@ -417,20 +420,20 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex gap-2.5">
                 <button
                   onClick={clearCart}
                   disabled={cart.length === 0}
-                  className="px-4 py-3 bg-slate-900 text-slate-300 border border-slate-800 rounded-xl text-xs font-semibold hover:bg-slate-800 disabled:opacity-40 transition cursor-pointer"
+                  className="px-4 py-3.5 bg-slate-900/80 text-slate-300 border border-slate-800 rounded-xl text-xs font-semibold hover:bg-slate-800 disabled:opacity-40 transition cursor-pointer"
                 >
                   Esvaziar
                 </button>
                 <button
                   disabled={cart.length === 0}
                   onClick={handleGoToCartPage}
-                  className="flex-1 py-3 bg-cyan-500 text-slate-950 font-bold rounded-xl text-sm hover:bg-cyan-400 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+                  className="flex-1 py-3.5 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-xl text-xs sm:text-sm shadow-lg shadow-cyan-600/30 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                 >
-                  Fazer Pedido
+                  Fazer Pedido &rarr;
                 </button>
               </div>
             </div>

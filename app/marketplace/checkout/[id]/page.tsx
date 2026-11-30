@@ -1,10 +1,10 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { cookies } from 'next/headers'
 import { XCircle } from 'lucide-react'
 import { Header, Footer } from '@/components/layout'
 import Cart_Button from '@/components/cart/Cart_Button'
 import { isOrderExpired } from '@/lib/order_presenter'
+import Checkout_Stepper from '@/components/checkout/Checkout_Stepper'
 import Checkout_Client, {
   type SerializedCheckoutOrder,
   type ShippingSnapshotData,
@@ -67,14 +67,19 @@ export default async function CheckoutOrderPage({
     redirect('/marketplace')
   }
 
-  // 1. Trava de Acesso (Link Revogado/Expirado): se o pedido foi cancelado ou expirou por timeout comercial, interrompe o checkout
+  // 1. Trava de Acesso: se o pedido foi cancelado ou expirou por timeout comercial
   if (order.logisticsStatus === 'CANCELLED' || order.cancelledAt !== null || isOrderExpired(order)) {
     return (
       <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col font-sans">
-        <Header user={user} logoHref="/" actions={<Cart_Button />} />
+        <Header user={user} logoHref="/" actions={<Cart_Button />}>
+          <Checkout_Stepper
+            currentStep="payment"
+            flow={order.isAssistedSale ? 'assisted' : 'marketplace'}
+          />
+        </Header>
 
         <main className="flex-1 max-w-2xl w-full mx-auto px-4 sm:px-6 py-16 flex items-center justify-center">
-          <div className="w-full bg-[#0a0e1a] border border-slate-800/90 rounded-2xl p-8 sm:p-12 text-center space-y-6 shadow-2xl">
+          <div className="w-full bg-[#0a0e1a]/95 border border-slate-800/90 rounded-2xl p-8 sm:p-12 text-center space-y-6 shadow-2xl backdrop-blur-xl">
             <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400">
               <XCircle className="w-8 h-8" aria-hidden="true" />
             </div>
@@ -84,21 +89,22 @@ export default async function CheckoutOrderPage({
                 Link Expirado ou Cancelado
               </h1>
               <p className="text-sm text-slate-400 leading-relaxed max-w-md mx-auto">
-                Este pedido foi cancelado pelo administrador. Entre em contato pelo WhatsApp para gerar um novo orçamento ou acesse o nosso catálogo.
+                Este pedido foi cancelado ou expirou. Entre em contato com a equipe Lúmen 3D pelo
+                WhatsApp para solicitar um novo link ou acesse o nosso catálogo.
               </p>
             </div>
 
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
               <Link
                 href="/marketplace"
-                className="px-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold transition btn-fx"
+                className="px-6 py-3.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition-all shadow-lg shadow-cyan-600/30"
               >
                 Voltar ao Marketplace
               </Link>
               {user && (
                 <Link
                   href="/profile/orders"
-                  className="px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-xs font-semibold transition"
+                  className="px-6 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-xs font-semibold transition"
                 >
                   Meus Pedidos
                 </Link>
@@ -112,7 +118,7 @@ export default async function CheckoutOrderPage({
     )
   }
 
-  // Se for venda assistida e o comprador logado tiver o mesmo e-mail esperado, vincula silenciosamente sem bloquear outras contas
+  // Se for venda assistida e o comprador logado tiver o mesmo e-mail esperado, vincula silenciosamente
   if (order.isAssistedSale && user && normalizedUserEmail) {
     const expected = order.assistedSaleExpectedEmail?.trim().toLowerCase()
     if (expected && normalizedUserEmail === expected && order.userId !== user.id) {
@@ -141,7 +147,20 @@ export default async function CheckoutOrderPage({
       snapshotData.number.trim().length > 0
   )
 
-  // Para pedidos de venda assistida sem endereço de entrega preenchido, FORÇA a etapa de entrega
+  const snapshotRecipientName =
+    snapshotData && typeof snapshotData.recipientName === 'string' && snapshotData.recipientName.trim()
+      ? snapshotData.recipientName.trim()
+      : null
+
+  const snapshotExpectedEmail =
+    snapshotData && typeof snapshotData.expectedEmail === 'string' && snapshotData.expectedEmail.trim()
+      ? snapshotData.expectedEmail.trim()
+      : null
+
+  const notesClientNameMatch = order.adminNotes?.match(/\[Cliente:\s*([^\]]+)\]/)
+  const notesClientName = notesClientNameMatch?.[1]?.trim() || null
+
+  // Para pedidos de venda assistida sem endereço de entrega preenchido, apresenta a etapa de entrega sem exigir login
   if (order.isAssistedSale && !hasShippingAddress) {
     const itemsSummary = order.items.map((i) => ({
       title: i.productTitle,
@@ -156,22 +175,16 @@ export default async function CheckoutOrderPage({
     return (
       <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col font-sans">
         <Header user={user} logoHref="/" actions={<Cart_Button />}>
-          <div className="hidden md:flex items-center gap-3 text-xs font-bold tracking-wider uppercase">
-            <span className="text-emerald-400 pb-1">✓ Orçamento</span>
-            <span className="text-slate-600">---------</span>
-            <span className="text-cyan-400 border-b-2 border-cyan-400 pb-1">Entrega</span>
-            <span className="text-slate-600">---------</span>
-            <span className="text-slate-500 pb-1">Pagamento</span>
-          </div>
+          <Checkout_Stepper currentStep="shipping" flow="assisted" />
         </Header>
 
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 space-y-8">
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-              Finalizar Orçamento — Endereço de Entrega
+              Finalizar Orçamento — Identificação & Entrega
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Informe o endereço de entrega para calcularmos o frete e prosseguirmos para o pagamento.
+              Informe seu e-mail e endereço de entrega para calcularmos o frete e prosseguirmos para o pagamento.
             </p>
           </div>
 
@@ -179,7 +192,8 @@ export default async function CheckoutOrderPage({
             orderId={order.id}
             subtotal={subtotal}
             itemsSummary={itemsSummary}
-            defaultEmail={order.assistedSaleExpectedEmail}
+            defaultEmail={order.assistedSaleExpectedEmail || snapshotExpectedEmail}
+            defaultName={snapshotRecipientName || notesClientName}
           />
         </main>
 
@@ -193,8 +207,7 @@ export default async function CheckoutOrderPage({
     resolvedSearchParams?.status === 'success' || resolvedSearchParams?.payment_id
   )
 
-  // Sincroniza com a API do Mercado Pago apenas se o comprador retornou de redirect com status/payment_id.
-  // Evita chamadas remotas de busca síncronas bloqueando o SSR nos acessos regulares.
+  // Sincroniza com a API do Mercado Pago se o comprador retornou de redirect com status/payment_id
   if (effectivePaymentStatus === 'PENDING' && hasReturnedFromGateway) {
     const syncRes = await syncOrderWithMercadoPago(order.id, resolvedSearchParams?.payment_id)
     if (syncRes.isPaid) {
@@ -236,19 +249,6 @@ export default async function CheckoutOrderPage({
     })),
   }
 
-  const snapshotRecipientName =
-    snapshotData && typeof snapshotData.recipientName === 'string' && snapshotData.recipientName.trim()
-      ? snapshotData.recipientName.trim()
-      : null
-
-  const snapshotExpectedEmail =
-    snapshotData && typeof snapshotData.expectedEmail === 'string' && snapshotData.expectedEmail.trim()
-      ? snapshotData.expectedEmail.trim()
-      : null
-
-  const notesClientNameMatch = order.adminNotes?.match(/\[Cliente:\s*([^\]]+)\]/)
-  const notesClientName = notesClientNameMatch?.[1]?.trim() || null
-
   const payerEmail =
     (order.isAssistedSale
       ? order.assistedSaleExpectedEmail || snapshotExpectedEmail || order.user?.email || user?.email
@@ -262,13 +262,10 @@ export default async function CheckoutOrderPage({
   return (
     <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col font-sans">
       <Header user={user} logoHref="/" actions={<Cart_Button />}>
-        <div className="hidden md:flex items-center gap-3 text-xs font-bold tracking-wider uppercase">
-          <span className="text-emerald-400 pb-1">✓ Carrinho</span>
-          <span className="text-slate-600">---------</span>
-          <span className="text-emerald-400 pb-1">✓ Entrega</span>
-          <span className="text-slate-600">---------</span>
-          <span className="text-cyan-400 border-b-2 border-cyan-400 pb-1">Pagamento</span>
-        </div>
+        <Checkout_Stepper
+          currentStep="payment"
+          flow={order.isAssistedSale ? 'assisted' : 'marketplace'}
+        />
       </Header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 space-y-8">
@@ -286,6 +283,8 @@ export default async function CheckoutOrderPage({
           preferenceId={preferenceId}
           payerEmail={payerEmail}
           payerName={payerName}
+          isAssistedSale={order.isAssistedSale}
+          isLoggedIn={Boolean(user)}
         />
       </main>
 

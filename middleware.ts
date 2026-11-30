@@ -7,11 +7,10 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Protege rotas autenticadas (/admin, /profile, /marketplace/checkout) e páginas de autenticação
+  // Protege rotas autenticadas (/admin, /profile) e páginas de autenticação
   matcher: [
     '/admin/:path*',
     '/profile/:path*',
-    '/marketplace/checkout/:path*',
     '/login/:path*',
     '/register/:path*',
   ],

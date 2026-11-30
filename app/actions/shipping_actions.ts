@@ -239,6 +239,36 @@ function getVolumeFromDimensions(dimensions: string): {
 }
 
 /**
+ * Mapeia os nomes técnicos das modalidades de envio para exibição comercial amigável.
+ * - .Package (ex: .package, jadlog .package) -> 'Jadlog Expresso'
+ * - .Com (ex: .com, jadlog .com) -> 'Jadlog Econômico'
+ * Demais serviços (PAC, SEDEX, Entrega Local / Regional, etc.) mantêm o nome original.
+ */
+function formatShippingServiceName(rawName: string): string {
+  if (!rawName) return rawName
+  const normalized = rawName.trim().toLowerCase()
+
+  if (
+    normalized === '.package' ||
+    normalized.includes('.package') ||
+    normalized.includes('jadlog package')
+  ) {
+    return 'Jadlog Expresso'
+  }
+
+  if (
+    normalized === '.com' ||
+    normalized.includes('.com') ||
+    normalized.includes('jadlog .com') ||
+    normalized.includes('jadlog com')
+  ) {
+    return 'Jadlog Econômico'
+  }
+
+  return rawName
+}
+
+/**
  * Processa a resposta da API do Melhor Envio (suporta Array e Objeto)
  */
 function parseMelhorEnvioResponse(data: unknown): ShippingOption[] {
@@ -253,7 +283,7 @@ function parseMelhorEnvioResponse(data: unknown): ShippingOption[] {
         const price = Number(item.price || 0)
         options.push({
           serviceId: `me-${String(item.id)}`,
-          serviceName: String(item.name || 'Envio'),
+          serviceName: formatShippingServiceName(String(item.name || 'Envio')),
           companyName: String(company?.name || 'Transportadora'),
           price,
           formattedPrice: formatCurrencyBR(price),
@@ -275,7 +305,7 @@ function parseMelhorEnvioResponse(data: unknown): ShippingOption[] {
 
       options.push({
         serviceId,
-        serviceName: String(service.name || serviceId),
+        serviceName: formatShippingServiceName(String(service.name || serviceId)),
         companyName: String(company?.name || 'Transportadora'),
         price,
         formattedPrice: formatCurrencyBR(price),
@@ -319,11 +349,21 @@ function generateMockShippingOptions(items: ShippingItem[]): ShippingOption[] {
     },
     {
       serviceId: 'jadlog',
-      serviceName: 'Jadlog Package',
+      serviceName: 'Jadlog Expresso',
       companyName: 'Jadlog',
       price: basePrice * 1.4,
       formattedPrice: formatCurrencyBR(basePrice * 1.4),
       deliveryTime: 4,
+      icon: '🚚',
+      isFree: false,
+    },
+    {
+      serviceId: 'jadlog-com',
+      serviceName: 'Jadlog Econômico',
+      companyName: 'Jadlog',
+      price: basePrice * 1.2,
+      formattedPrice: formatCurrencyBR(basePrice * 1.2),
+      deliveryTime: 6,
       icon: '🚚',
       isFree: false,
     },
@@ -341,7 +381,16 @@ function getServiceIcon(serviceId: string): string {
   const name = serviceId.toLowerCase()
   if (name.includes('sedex')) return '🚀'
   if (name.includes('pac')) return '📦'
-  if (name.includes('jadlog')) return '🚚'
+  if (
+    name.includes('jadlog') ||
+    name.includes('package') ||
+    name.includes('.com') ||
+    name.includes('expresso') ||
+    name.includes('econômico') ||
+    name.includes('economico')
+  ) {
+    return '🚚'
+  }
   if (name.includes('azul') || name.includes('latam')) return '✈️'
   return '📦'
 }

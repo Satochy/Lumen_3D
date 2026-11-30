@@ -430,6 +430,8 @@ export async function unlockAssistedSaleAction(
 const saveAssistedShippingSchema = z.object({
   orderId: z.string().uuid(),
   shippingAddress: z.object({
+    recipientName: z.string().trim().min(2, 'Informe o nome completo do destinatário.').optional(),
+    email: z.string().trim().email('Informe um e-mail válido.').optional(),
     street: z.string().trim().min(2, 'Informe o logradouro.'),
     number: z.string().trim().min(1, 'Informe o número.'),
     complement: z.string().trim().optional().nullable(),
@@ -534,9 +536,14 @@ export async function saveAssistedOrderShippingAction(payload: unknown) {
         ? existingSnapshot.expectedEmail
         : order.assistedSaleExpectedEmail ?? undefined
 
+    const finalRecipientName =
+      shippingAddress.recipientName || existingRecipientName || undefined
+    const finalExpectedEmail =
+      shippingAddress.email?.toLowerCase() || existingExpectedEmail || undefined
+
     const shippingAddressSnapshot: Prisma.InputJsonObject = {
-      ...(existingRecipientName ? { recipientName: existingRecipientName } : {}),
-      ...(existingExpectedEmail ? { expectedEmail: existingExpectedEmail } : {}),
+      ...(finalRecipientName ? { recipientName: finalRecipientName } : {}),
+      ...(finalExpectedEmail ? { expectedEmail: finalExpectedEmail } : {}),
       cpf: shippingAddress.cpf,
       street: shippingAddress.street,
       number: shippingAddress.number,
@@ -559,6 +566,7 @@ export async function saveAssistedOrderShippingAction(payload: unknown) {
         isLocalDelivery,
         shippingAddressSnapshot,
         totalAmount: finalTotal,
+        ...(finalExpectedEmail ? { assistedSaleExpectedEmail: finalExpectedEmail } : {}),
       },
     })
 
