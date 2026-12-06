@@ -1,8 +1,12 @@
+import { Layers, ShieldCheck, Truck } from 'lucide-react'
 import { Header, Footer } from '@/components/layout'
 import { prisma } from '@/lib/prisma'
 import Cart_Button from '@/components/cart/Cart_Button'
-import Product_Card from '@/components/marketplace/Product_Card'
+import Marketplace_Filter_Provider from '@/components/marketplace/Marketplace_Filter_Context'
+import Marketplace_Search_Bar from '@/components/marketplace/Marketplace_Search_Bar'
+import Marketplace_Client from '@/components/marketplace/Marketplace_Client'
 import { activeProducts, serializeProduct, type PublicProduct } from '@/lib/product_helpers'
+import { extractMarketplaceCategories } from '@/lib/marketplace_categories'
 import { getCurrentUser } from '@/lib/auth'
 
 export const revalidate = 60
@@ -41,45 +45,44 @@ export default async function MarketplacePage() {
   ])
 
   const products: PublicProduct[] = rows.map(serializeProduct)
+  const categories = extractMarketplaceCategories(products)
 
   return (
-    <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col font-sans">
-      <Header user={user} logoHref="/" actions={<Cart_Button />}>
-        <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-300"></nav>
-      </Header>
+    <div className="page-root min-h-screen bg-[#050811] text-slate-100 flex flex-col font-sans">
+      <Marketplace_Filter_Provider>
+        {/* 1. Top Utility Strip */}
+        <div className="bg-[#070b16] border-b border-slate-800/70 text-[11px] text-slate-300">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-center md:justify-between gap-x-6 gap-y-1">
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-200">
+              <Truck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>Frete Grátis em Itapetininga e Região</span>
+            </span>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-12 space-y-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800/80 pb-6">
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-white">Marketplace</h1>
-            <p className="text-sm text-slate-400 mt-1">
-              Modelos e peças 3D prontos para encomenda com acabamento de alta qualidade.
-            </p>
+            <span className="inline-flex items-center gap-1.5 text-slate-300">
+              <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span>Pronta Entrega &amp; Produção Sob Encomenda</span>
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 text-slate-300">
+              <ShieldCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span>Pagamento Seguro via Mercado Pago (PIX e Cartão)</span>
+            </span>
           </div>
-          <span className="text-xs text-slate-400 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-full w-fit">
-            {products.length} {products.length === 1 ? 'produto disponível' : 'produtos disponíveis'}
-          </span>
         </div>
 
-        {/* Grid de Produtos usando o componente Product_Card oficial */}
-        {products.length === 0 ? (
-          <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-12 text-center my-12">
-            <p className="text-slate-400 text-sm">Nenhum produto cadastrado no catálogo no momento.</p>
+        {/* 2. Header Principal + Busca Integrada */}
+        <Header user={user} logoHref="/" actions={<Cart_Button />}>
+          <div className="hidden md:flex flex-1 max-w-md lg:max-w-lg mx-4 lg:mx-8">
+            <Marketplace_Search_Bar />
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {products.map((product, index) => (
-              <Product_Card
-                key={product.id}
-                product={product}
-                priority={index < 4}
-              />
-            ))}
-          </div>
-        )}
-      </main>
+        </Header>
 
-      <Footer />
+        {/* 3 a 11. Sub-barra, Hero, Categorias, Destaques, Banners, Catálogo, Prova Social, CTA e Confiança */}
+        <Marketplace_Client products={products} categories={categories} />
+
+        {/* 12. Footer Oficial */}
+        <Footer />
+      </Marketplace_Filter_Provider>
     </div>
   )
 }
