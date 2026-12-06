@@ -30,7 +30,7 @@ export default function Wishlist_Button({
 
     const result = await toggleWishlist(productId)
     if (result.requiresAuth) {
-      router.push('/login')
+      router.push('/profile/wishlist')
       return
     }
     if (result.success && result.isWishlisted === false && onRemoved) {

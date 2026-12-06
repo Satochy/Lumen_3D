@@ -1,7 +1,6 @@
-import { Header, Footer } from '@/components/layout'
+import { Header, Footer, Header_Shop_Actions } from '@/components/layout'
 import { getCurrentUser } from '@/lib/auth'
 import Cart_Page_Client from '@/components/cart/Cart_Page_Client'
-import Cart_Button from '@/components/cart/Cart_Button'
 import Checkout_Stepper from '@/components/checkout/Checkout_Stepper'
 
 export default async function CartPage() {
@@ -9,7 +8,7 @@ export default async function CartPage() {
 
   return (
     <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col font-sans">
-      <Header user={user} logoHref="/" actions={<Cart_Button />}>
+      <Header user={user} logoHref="/" actions={<Header_Shop_Actions userId={user?.id ?? null} />}>
         <Checkout_Stepper currentStep="cart" flow="marketplace" />
       </Header>
 

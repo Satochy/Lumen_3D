@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
 import {
   ArrowRight,
   ArrowUpDown,
@@ -13,7 +12,6 @@ import {
   Headset,
   Layers,
   LayoutGrid,
-  MessageCircle,
   Quote,
   RotateCcw,
   SearchX,
@@ -30,7 +28,7 @@ import {
   normalizeCategoryKey,
   type MarketplaceCategory,
 } from '@/lib/marketplace_categories'
-import { siteConfig, whatsappLink, whatsappQuoteMessage } from '@/lib/config'
+import { siteConfig, whatsappLink } from '@/lib/config'
 import Marketplace_Banner_Slot from './Marketplace_Banner_Slot'
 import Marketplace_Search_Bar from './Marketplace_Search_Bar'
 import Product_Card from './Product_Card'
@@ -40,8 +38,12 @@ import {
   type SortOption,
 } from './Marketplace_Filter_Context'
 
+export type MarketplaceProduct = PublicProduct & {
+  salesCount: number
+}
+
 interface MarketplaceClientProps {
-  products: PublicProduct[]
+  products: MarketplaceProduct[]
   categories: MarketplaceCategory[]
 }
 
@@ -97,6 +99,20 @@ const TRUST_PILLARS = [
   },
 ] as const
 
+const CUSTOM_QUOTE_WHATSAPP_MESSAGE =
+  'Olá! Gostaria de solicitar um orçamento de impressão 3D personalizada pela Lúmen 3D.'
+
+type SubbarTab = 'all' | 'ready' | 'made_to_order' | 'newest' | 'best_sellers'
+type OpenDropdown = 'nav_category' | 'catalog_category' | 'catalog_sort' | null
+
+const SORT_OPTIONS: ReadonlyArray<{ value: SortOption; label: string }> = [
+  { value: 'newest', label: 'Novidades (Mais Recentes)' },
+  { value: 'best_sellers', label: 'Mais Vendidos' },
+  { value: 'price_asc', label: 'Menor Preço' },
+  { value: 'price_desc', label: 'Maior Preço' },
+  { value: 'name_asc', label: 'Nome A–Z' },
+]
+
 function normalizeSearchText(text: string | null | undefined): string {
   return (text ?? '')
     .normalize('NFD')
@@ -109,20 +125,32 @@ export default function Marketplace_Client({ products, categories }: Marketplace
     query,
     selectedCategory,
     availability,
+    onlyFeatured,
     sortBy,
     hasActiveFilters,
     setQuery,
     setSelectedCategory,
     setAvailability,
+    setOnlyFeatured,
     setSortBy,
+    resetCatalogFilters,
     clearFilters,
     scrollToCatalog,
-    scrollToFeatured,
+    scrollToCustomOrder,
   } = useMarketplaceFilters()
 
-  // Estado do dropdown "Todas as Categorias"
-  const [isCatMenuOpen, setIsCatMenuOpen] = useState(false)
-  const catMenuRef = useRef<HTMLDivElement>(null)
+  // Estado único do item ativo da sub-barra (nunca dois acesos simultaneamente)
+  const [activeNavTab, setActiveNavTab] = useState<SubbarTab>('all')
+
+  // Estado único para coordenar todos os dropdowns (nunca dois abertos ao mesmo tempo)
+  const [openDropdown, setOpenDropdown] = useState<OpenDropdown>(null)
+  const navCatMenuRef = useRef<HTMLDivElement>(null)
+  const catalogCatMenuRef = useRef<HTMLDivElement>(null)
+  const catalogSortMenuRef = useRef<HTMLDivElement>(null)
+
+  const isNavCatOpen = openDropdown === 'nav_category'
+  const isCatalogCatOpen = openDropdown === 'catalog_category'
+  const isCatalogSortOpen = openDropdown === 'catalog_sort'
 
   // Estado do carrossel Hero Banner
   const [heroIndex, setHeroIndex] = useState(0)
@@ -143,16 +171,20 @@ export default function Marketplace_Client({ products, categories }: Marketplace
   const [canScrollFeedbacksRight, setCanScrollFeedbacksRight] = useState(false)
   const [highlightedFeedbackIndex, setHighlightedFeedbackIndex] = useState<number | null>(null)
 
-  // Fecha o dropdown de categorias ao clicar fora ou pressionar Escape
+  // Fecha qualquer dropdown aberto ao clicar fora ou pressionar Escape
   useEffect(() => {
-    if (!isCatMenuOpen) return
+    if (!openDropdown) return
     const handlePointerDown = (e: MouseEvent) => {
-      if (catMenuRef.current && !catMenuRef.current.contains(e.target as Node)) {
-        setIsCatMenuOpen(false)
+      const target = e.target as Node
+      const insideNavCat = navCatMenuRef.current?.contains(target) ?? false
+      const insideCatalogCat = catalogCatMenuRef.current?.contains(target) ?? false
+      const insideCatalogSort = catalogSortMenuRef.current?.contains(target) ?? false
+      if (!insideNavCat && !insideCatalogCat && !insideCatalogSort) {
+        setOpenDropdown(null)
       }
     }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsCatMenuOpen(false)
+      if (e.key === 'Escape') setOpenDropdown(null)
     }
     document.addEventListener('mousedown', handlePointerDown)
     window.addEventListener('keydown', handleKeyDown)
@@ -160,7 +192,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
       document.removeEventListener('mousedown', handlePointerDown)
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isCatMenuOpen])
+  }, [openDropdown])
 
   // Rotação suave opcional do Hero quando houver arte publicada
   useEffect(() => {
@@ -210,6 +242,10 @@ export default function Marketplace_Client({ products, categories }: Marketplace
         if (!product.isMadeToOrder) return false
       }
 
+      if (onlyFeatured && !product.isFeatured) {
+        return false
+      }
+
       if (normalizedQuery) {
         const haystack = `${normalizeSearchText(product.title)} ${normalizeSearchText(
           product.category
@@ -221,7 +257,13 @@ export default function Marketplace_Client({ products, categories }: Marketplace
     })
 
     const sorted = [...filtered]
-    if (sortBy === 'price_asc') {
+    if (sortBy === 'best_sellers') {
+      sorted.sort(
+        (a, b) =>
+          b.salesCount - a.salesCount ||
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      )
+    } else if (sortBy === 'price_asc') {
       sorted.sort((a, b) => a.price - b.price)
     } else if (sortBy === 'price_desc') {
       sorted.sort((a, b) => b.price - a.price)
@@ -234,7 +276,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
     }
 
     return sorted
-  }, [products, selectedCategory, availability, query, sortBy])
+  }, [products, selectedCategory, availability, onlyFeatured, query, sortBy])
 
   // Atualiza estado das setas dos carrosséis horizontais
   const updateTrackScrollState = useCallback(
@@ -297,19 +339,60 @@ export default function Marketplace_Client({ products, categories }: Marketplace
 
   const handleSelectCategory = (categoryKey: string | null) => {
     setSelectedCategory(categoryKey)
-    setIsCatMenuOpen(false)
+    setOpenDropdown(null)
     scrollToCatalog()
   }
 
-  const handleSelectAvailability = (mode: AvailabilityFilter) => {
-    setAvailability(mode)
+  const handleSelectCatalogCategory = (categoryKey: string | null) => {
+    setSelectedCategory(categoryKey)
+    setOpenDropdown(null)
+  }
+
+  const handleSelectCatalogSort = (sort: SortOption) => {
+    setSortBy(sort)
+    setOpenDropdown(null)
+    if (sort === 'best_sellers') {
+      setActiveNavTab('best_sellers')
+    } else if (activeNavTab === 'best_sellers' || activeNavTab === 'newest') {
+      setActiveNavTab(
+        availability === 'ready'
+          ? 'ready'
+          : availability === 'mto'
+            ? 'made_to_order'
+            : 'all'
+      )
+    }
+  }
+
+  const handleSubbarTodos = () => {
+    setActiveNavTab('all')
+    resetCatalogFilters()
     scrollToCatalog()
   }
 
-  const handleResetAllAndScroll = () => {
+  const handleSubbarAvailability = (mode: AvailabilityFilter) => {
+    const nextMode = availability === mode ? 'all' : mode
+    setAvailability(nextMode)
+    setActiveNavTab(
+      nextMode === 'ready' ? 'ready' : nextMode === 'mto' ? 'made_to_order' : 'all'
+    )
+    scrollToCatalog()
+  }
+
+  const handleSubbarSort = (sort: 'newest' | 'best_sellers') => {
+    setActiveNavTab(sort)
+    setSortBy(sort)
+    scrollToCatalog()
+  }
+
+  const handleClearAllFilters = () => {
+    setActiveNavTab('all')
+    setOpenDropdown(null)
     clearFilters()
-    scrollToCatalog()
   }
+
+  const activeSortLabel =
+    SORT_OPTIONS.find((option) => option.value === sortBy)?.label ?? 'Novidades (Mais Recentes)'
 
   const catalogHeading = useMemo(() => {
     const trimmedQuery = query.trim()
@@ -322,18 +405,24 @@ export default function Marketplace_Client({ products, categories }: Marketplace
     if (trimmedQuery) {
       return `Resultados para "${trimmedQuery}"`
     }
+    if (onlyFeatured) {
+      return 'Peças em Destaque'
+    }
     if (availability === 'ready') {
       return 'Peças a Pronta Entrega'
     }
     if (availability === 'mto') {
       return 'Produção Sob Encomenda'
     }
+    if (sortBy === 'best_sellers') {
+      return 'Mais Vendidos'
+    }
     return 'Explorar Catálogo'
-  }, [activeCategoryObj, query, availability])
+  }, [activeCategoryObj, query, onlyFeatured, availability, sortBy])
 
   const customWhatsappHref = whatsappLink(
     siteConfig.whatsapp.comercial.number,
-    whatsappQuoteMessage
+    CUSTOM_QUOTE_WHATSAPP_MESSAGE
   )
 
   return (
@@ -343,20 +432,22 @@ export default function Marketplace_Client({ products, categories }: Marketplace
         <Marketplace_Search_Bar />
       </div>
 
-      {/* 3. Sub-barra de Navegação do Marketplace */}
+      {/* Sub-barra de Navegação do Marketplace */}
       <div className="bg-[#070b16]/90 border-b border-slate-800/70 backdrop-blur-md relative z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-12 flex items-center gap-3">
-          {/* Botão pill "Todas as Categorias" + Dropdown (fora do overflow-x-auto para não cortar menu) */}
-          <div ref={catMenuRef} className="relative shrink-0">
+          {/* Botão pill "Todas as Categorias" + Dropdown */}
+          <div ref={navCatMenuRef} className="relative shrink-0">
             <button
               type="button"
-              onClick={() => setIsCatMenuOpen((prev) => !prev)}
-              aria-expanded={isCatMenuOpen}
+              onClick={() =>
+                setOpenDropdown((prev) => (prev === 'nav_category' ? null : 'nav_category'))
+              }
+              aria-expanded={isNavCatOpen}
               aria-haspopup="menu"
               className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                isCatMenuOpen || selectedCategory
+                isNavCatOpen || selectedCategory
                   ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/50 shadow-sm shadow-cyan-500/10'
-                  : 'bg-[#0a0e1a] hover:bg-slate-900 text-slate-200 border-slate-800 hover:border-cyan-500/40'
+                  : 'bg-[#0a0e1a] hover:bg-slate-900 text-slate-200 border-slate-800/90 hover:border-cyan-500/50'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
@@ -365,12 +456,12 @@ export default function Marketplace_Client({ products, categories }: Marketplace
               </span>
               <ChevronDown
                 className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
-                  isCatMenuOpen ? 'rotate-180 text-cyan-400' : ''
+                  isNavCatOpen ? 'rotate-180 text-cyan-400' : ''
                 }`}
               />
             </button>
 
-            {isCatMenuOpen && (
+            {isNavCatOpen && (
               <div
                 role="menu"
                 aria-label="Categorias do Marketplace"
@@ -380,10 +471,10 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                   type="button"
                   role="menuitem"
                   onClick={() => handleSelectCategory(null)}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition text-left ${
+                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition text-left cursor-pointer ${
                     selectedCategory === null
-                      ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                      : 'text-slate-200 hover:bg-slate-900/90 hover:text-cyan-300 border border-transparent'
+                      ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
+                      : 'text-slate-300 hover:bg-slate-800/60 hover:text-white border border-transparent'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2.5">
@@ -407,10 +498,10 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                           type="button"
                           role="menuitem"
                           onClick={() => handleSelectCategory(cat.key)}
-                          className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition text-left ${
+                          className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition text-left cursor-pointer ${
                             isActive
-                              ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                              : 'text-slate-300 hover:bg-slate-900/90 hover:text-white border border-transparent'
+                              ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
+                              : 'text-slate-300 hover:bg-slate-800/60 hover:text-white border border-transparent'
                           }`}
                         >
                           <span className="inline-flex items-center gap-2.5 min-w-0">
@@ -438,25 +529,18 @@ export default function Marketplace_Client({ products, categories }: Marketplace
 
           <span aria-hidden="true" className="h-4 w-px bg-slate-800/90 shrink-0" />
 
-          {/* Links rápidos navegáveis/filtráveis */}
+          {/* Atalhos de filtros com controle exclusivo de item ativo */}
           <nav
-            aria-label="Atalhos do Marketplace"
+            aria-label="Filtros rápidos do Marketplace"
             className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0 flex-1 py-1"
           >
-            <Link
-              href="/"
-              className="px-3 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-cyan-300 hover:bg-slate-900/70 transition whitespace-nowrap shrink-0"
-            >
-              Início
-            </Link>
-
             <button
               type="button"
-              onClick={handleResetAllAndScroll}
+              onClick={handleSubbarTodos}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
-                !hasActiveFilters
-                  ? 'text-cyan-300 bg-cyan-950/40'
-                  : 'text-slate-300 hover:text-cyan-300 hover:bg-slate-900/70'
+                activeNavTab === 'all'
+                  ? 'text-cyan-300 bg-cyan-950/50 border border-cyan-500/35'
+                  : 'text-slate-300 hover:text-cyan-300 hover:bg-slate-900/70 border border-transparent'
               }`}
             >
               Todos
@@ -464,20 +548,10 @@ export default function Marketplace_Client({ products, categories }: Marketplace
 
             <button
               type="button"
-              onClick={scrollToFeatured}
-              className="px-3 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-cyan-300 hover:bg-slate-900/70 transition whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Destaques
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                handleSelectAvailability(availability === 'ready' ? 'all' : 'ready')
-              }
+              onClick={() => handleSubbarAvailability('ready')}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
-                availability === 'ready'
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                activeNavTab === 'ready'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
                   : 'text-slate-300 hover:text-emerald-300 hover:bg-slate-900/70 border border-transparent'
               }`}
             >
@@ -486,37 +560,55 @@ export default function Marketplace_Client({ products, categories }: Marketplace
 
             <button
               type="button"
-              onClick={() => handleSelectAvailability(availability === 'mto' ? 'all' : 'mto')}
+              onClick={() => handleSubbarAvailability('mto')}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
-                availability === 'mto'
-                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                activeNavTab === 'made_to_order'
+                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/35'
                   : 'text-slate-300 hover:text-amber-300 hover:bg-slate-900/70 border border-transparent'
               }`}
             >
               Sob Encomenda
             </button>
 
-            <Link
-              href="/profile/orders"
-              className="px-3 py-1.5 rounded-full text-xs font-medium text-slate-300 hover:text-cyan-300 hover:bg-slate-900/70 transition whitespace-nowrap shrink-0"
+            <button
+              type="button"
+              onClick={() => handleSubbarSort('newest')}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                activeNavTab === 'newest'
+                  ? 'text-cyan-300 bg-cyan-950/50 border border-cyan-500/35'
+                  : 'text-slate-300 hover:text-cyan-300 hover:bg-slate-900/70 border border-transparent'
+              }`}
             >
-              Meus Pedidos
-            </Link>
+              Novidades
+            </button>
 
-            <Link
-              href="/#orcamento"
-              className="ml-auto px-3 py-1.5 rounded-full text-xs font-bold text-cyan-400 hover:text-cyan-300 bg-cyan-950/30 hover:bg-cyan-950/60 border border-cyan-900/50 transition whitespace-nowrap shrink-0"
+            <button
+              type="button"
+              onClick={() => handleSubbarSort('best_sellers')}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                activeNavTab === 'best_sellers'
+                  ? 'text-cyan-300 bg-cyan-950/50 border border-cyan-500/35'
+                  : 'text-slate-300 hover:text-cyan-300 hover:bg-slate-900/70 border border-transparent'
+              }`}
+            >
+              Mais Vendidos
+            </button>
+
+            <button
+              type="button"
+              onClick={scrollToCustomOrder}
+              className="btn-soft ml-auto px-3 py-1.5 rounded-full text-xs font-bold text-cyan-400 hover:text-cyan-300 bg-cyan-950/30 hover:bg-cyan-950/60 border border-cyan-900/50 transition whitespace-nowrap shrink-0 cursor-pointer"
             >
               Projeto Sob Medida
-            </Link>
+            </button>
           </nav>
         </div>
       </div>
 
       {/* Conteúdo Principal da Vitrine */}
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-12 sm:space-y-14">
-        {/* 4. Hero Banner (Slots Reservados para Arte) */}
-        <section aria-label="Destaques principais">
+        {/* 1. Hero Banner (Slots Reservados para Arte) */}
+        <section aria-label="Destaques principais" className="hero-in">
           <div
             onMouseEnter={() => setIsHeroPaused(true)}
             onMouseLeave={() => setIsHeroPaused(false)}
@@ -549,7 +641,6 @@ export default function Marketplace_Client({ products, categories }: Marketplace
 
             {HERO_BANNER_SLOTS.length > 1 && (
               <>
-                {/* Seta anterior */}
                 <button
                   type="button"
                   onClick={() =>
@@ -563,7 +654,6 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                   <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>
 
-                {/* Seta próxima */}
                 <button
                   type="button"
                   onClick={() => setHeroIndex((prev) => (prev + 1) % HERO_BANNER_SLOTS.length)}
@@ -573,7 +663,6 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                   <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>
 
-                {/* Indicadores de Slide (Dots) */}
                 <div
                   role="tablist"
                   aria-label="Selecionar banner principal"
@@ -603,9 +692,9 @@ export default function Marketplace_Client({ products, categories }: Marketplace
           </div>
         </section>
 
-        {/* 5. Faixa Circular de Categorias Dinâmicas */}
+        {/* 2. Faixa Circular de Categorias Dinâmicas (sem bolinhas de contagem) */}
         {categories.length > 0 && (
-          <section aria-label="Navegar por categorias">
+          <section aria-label="Navegar por categorias" className="hero-in hero-in-2">
             <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-2">
               <div className="w-max mx-auto flex items-start gap-4 sm:gap-6 px-1">
                 {categories.map((cat) => {
@@ -616,25 +705,16 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                       key={cat.key}
                       type="button"
                       onClick={() => handleSelectCategory(cat.key)}
-                      className="group flex flex-col items-center gap-2.5 w-[76px] sm:w-[88px] shrink-0 cursor-pointer focus-visible:outline-none"
+                      className="hover-btn-bounce group flex flex-col items-center gap-2.5 w-[76px] sm:w-[88px] shrink-0 cursor-pointer focus-visible:outline-none"
                     >
                       <div
-                        className={`relative w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full bg-[#0a0e1a] border flex items-center justify-center transition-all duration-300 ${
+                        className={`w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full bg-[#0a0e1a] border flex items-center justify-center transition-all duration-300 ${
                           isActive
                             ? 'border-cyan-400 bg-cyan-950/50 text-cyan-300 shadow-[0_0_24px_-4px_rgba(34,211,238,0.4)] ring-2 ring-cyan-400/20 -translate-y-0.5'
                             : 'border-cyan-950/80 text-slate-300 group-hover:border-cyan-500/50 group-hover:text-cyan-300 group-hover:bg-[#0d1424] group-hover:shadow-lg group-hover:shadow-cyan-500/10 group-hover:-translate-y-0.5'
                         }`}
                       >
                         <Icon className="w-6 h-6 sm:w-7 sm:h-7 stroke-[1.6]" />
-                        <span
-                          className={`absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full text-[10px] font-bold flex items-center justify-center border transition-colors ${
-                            isActive
-                              ? 'bg-cyan-400 text-slate-950 border-cyan-200'
-                              : 'bg-[#050811] text-slate-400 border-slate-800 group-hover:border-cyan-800 group-hover:text-cyan-300'
-                          }`}
-                        >
-                          {cat.count}
-                        </span>
                       </div>
 
                       <span
@@ -652,7 +732,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                 <button
                   type="button"
                   onClick={() => handleSelectCategory(null)}
-                  className="group flex flex-col items-center gap-2.5 w-[76px] sm:w-[88px] shrink-0 cursor-pointer focus-visible:outline-none"
+                  className="hover-btn-bounce group flex flex-col items-center gap-2.5 w-[76px] sm:w-[88px] shrink-0 cursor-pointer focus-visible:outline-none"
                 >
                   <div
                     className={`w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-full bg-[#0a0e1a] border flex items-center justify-center transition-all duration-300 ${
@@ -678,9 +758,9 @@ export default function Marketplace_Client({ products, categories }: Marketplace
           </section>
         )}
 
-        {/* 6. Seção "Destaques para Você" (Carrossel Horizontal) */}
+        {/* 3. Seção "Destaques para Você" (Carrossel Horizontal) */}
         {featuredProducts.length > 0 && (
-          <section id="destaques-marketplace" className="scroll-mt-24 space-y-5">
+          <section id="destaques-marketplace" data-reveal className="scroll-mt-24 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-400 mb-1">
@@ -688,10 +768,10 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                   <span>Seleção Lúmen 3D</span>
                 </div>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                  Destaques para Você
+                  Produtos em destaque
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-                  Modelos selecionados e lançamentos recentes com acabamento de precisão.
+                  Produtos selecionados e lançamentos recentes com acabamento de precisão.
                 </p>
               </div>
 
@@ -711,7 +791,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                     onClick={() => scrollTrackBy(featuredTrackRef.current, 'left')}
                     disabled={!canScrollFeaturedLeft}
                     aria-label="Rolar destaques para a esquerda"
-                    className="w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition cursor-pointer"
+                    className="btn-soft w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -720,7 +800,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                     onClick={() => scrollTrackBy(featuredTrackRef.current, 'right')}
                     disabled={!canScrollFeaturedRight}
                     aria-label="Rolar destaques para a direita"
-                    className="w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition cursor-pointer"
+                    className="btn-soft w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -744,11 +824,16 @@ export default function Marketplace_Client({ products, categories }: Marketplace
           </section>
         )}
 
-        {/* 7. Grid de 3 Banners Promocionais (Slots Reservados para Arte) */}
-        <section aria-label="Banners promocionais">
+        {/* 4. Grid de 3 Banners Promocionais (Slots Reservados para Arte) */}
+        <section aria-label="Banners promocionais" data-reveal>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {PROMO_BANNER_SLOTS.map((slot) => (
-              <div key={slot.id} className="aspect-[16/9] rounded-2xl overflow-hidden">
+            {PROMO_BANNER_SLOTS.map((slot, index) => (
+              <div
+                key={slot.id}
+                data-reveal
+                data-reveal-delay={index * 120}
+                className="lift transition-transform duration-300 aspect-[16/9] rounded-2xl overflow-hidden"
+              >
                 <Marketplace_Banner_Slot
                   imageUrl={slot.imageUrl}
                   alt={slot.alt}
@@ -763,190 +848,12 @@ export default function Marketplace_Client({ products, categories }: Marketplace
           </div>
         </section>
 
-        {/* 8. Catálogo Completo Filtrável ("Explorar Catálogo") */}
-        <section id="catalogo-marketplace" className="scroll-mt-24 space-y-6">
-          <div className="bg-[#0a0e1a]/80 border border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-4">
-            {/* Linha superior: Título dinâmico + Contador + Ordenação */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                  {catalogHeading}
-                </h2>
-                <span className="text-xs font-medium text-slate-400 bg-[#050811] border border-slate-800 px-3 py-1 rounded-full">
-                  {filteredProducts.length}{' '}
-                  {filteredProducts.length === 1
-                    ? 'produto encontrado'
-                    : 'produtos encontrados'}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2.5 self-start md:self-auto">
-                <label
-                  htmlFor="marketplace-sort"
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 shrink-0"
-                >
-                  <ArrowUpDown className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Ordenar:</span>
-                </label>
-                <select
-                  id="marketplace-sort"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as SortOption)}
-                  className="h-9 px-3 rounded-xl bg-[#050811] border border-slate-800 hover:border-cyan-500/40 focus:border-cyan-500/60 focus:outline-none text-xs font-semibold text-slate-200 cursor-pointer select-text"
-                >
-                  <option value="recent">Mais Recentes</option>
-                  <option value="price_asc">Menor Preço</option>
-                  <option value="price_desc">Maior Preço</option>
-                  <option value="name_asc">Nome A–Z</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Linha inferior: Chips de modalidade + Categoria ativa + Limpar filtros */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800/70">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAvailability('all')}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                    availability === 'all'
-                      ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-sm shadow-cyan-500/20'
-                      : 'bg-[#050811] text-slate-300 border-slate-800 hover:border-cyan-500/40 hover:text-cyan-300'
-                  }`}
-                >
-                  Todos
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setAvailability(availability === 'ready' ? 'all' : 'ready')
-                  }
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 transition cursor-pointer ${
-                    availability === 'ready'
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
-                      : 'bg-[#050811] text-slate-300 border-slate-800 hover:border-emerald-500/40 hover:text-emerald-300'
-                  }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                  <span>Pronta Entrega</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setAvailability(availability === 'mto' ? 'all' : 'mto')}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 transition cursor-pointer ${
-                    availability === 'mto'
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                      : 'bg-[#050811] text-slate-300 border-slate-800 hover:border-amber-500/40 hover:text-amber-300'
-                  }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                  <span>Sob Encomenda</span>
-                </button>
-
-                {activeCategoryObj && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCategory(null)}
-                    title="Remover filtro de categoria"
-                    className="px-3 py-1.5 rounded-full text-xs font-bold bg-cyan-950/60 text-cyan-300 border border-cyan-500/40 hover:border-cyan-400 inline-flex items-center gap-1.5 transition cursor-pointer"
-                  >
-                    <span>Categoria: {activeCategoryObj.label}</span>
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                {query.trim().length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setQuery('')}
-                    title="Remover termo de busca"
-                    className="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-900 text-slate-200 border border-slate-700 hover:border-cyan-500/40 inline-flex items-center gap-1.5 transition cursor-pointer"
-                  >
-                    <span className="max-w-[180px] truncate">Busca: &ldquo;{query.trim()}&rdquo;</span>
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-400 hover:text-cyan-300 px-3 py-1.5 rounded-xl bg-cyan-950/30 hover:bg-cyan-950/50 border border-cyan-900/50 transition cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Limpar filtros</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Grid ou Estado Vazio */}
-          {products.length === 0 ? (
-            <div className="bg-[#0a0e1a] border border-slate-800/80 rounded-2xl p-12 text-center space-y-4">
-              <p className="text-slate-300 font-semibold text-sm">
-                Nenhum produto cadastrado no catálogo no momento.
-              </p>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Já tem um modelo 3D em mente ou arquivo STL pronto? Solicite a produção sob medida diretamente com nossa equipe.
-              </p>
-              <div className="pt-2">
-                <Link
-                  href="/#orcamento"
-                  className="btn-fx inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition"
-                >
-                  <span>Solicitar Projeto Sob Medida</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
-            </div>
-          ) : filteredProducts.length === 0 ? (
-            <div className="bg-[#0a0e1a] border border-slate-800/80 rounded-2xl p-10 sm:p-14 text-center space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-cyan-950/40 border border-cyan-900/50 text-cyan-400 flex items-center justify-center mx-auto">
-                <SearchX className="w-6 h-6 stroke-[1.7]" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-white">
-                  Nenhum item encontrado com esses filtros
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
-                  Tente buscar por outro termo, trocar a categoria selecionada ou limpar os filtros ativos para visualizar todo o catálogo.
-                </p>
-              </div>
-              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="btn-fx inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Limpar filtros</span>
-                </button>
-                <Link
-                  href="/#orcamento"
-                  className="btn-soft inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#050811] hover:bg-slate-900 text-cyan-300 border border-cyan-900/60 hover:border-cyan-500/40 font-bold text-xs transition"
-                >
-                  <span>Encomendar peça personalizada</span>
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {filteredProducts.map((product, index) => (
-                <Product_Card key={product.id} product={product} priority={index < 4} />
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* 9. Seção de Prova Social ("Avaliado por Quem Já Imprimiu Conosco") */}
-        <section aria-label="Depoimentos de clientes" className="space-y-6 pt-2">
+        {/* 5. Seção de Prova Social ("Avaliado por Quem Já Imprimiu Conosco") */}
+        <section aria-label="Depoimentos de clientes" data-reveal className="space-y-6 pt-2">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-400 block mb-1">
-                Prova Social Verificada
+                Feedbacks dos clientes
               </span>
               <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
                 Avaliado por Quem Já Imprimiu Conosco
@@ -971,7 +878,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                   }
                 }}
                 aria-label="Depoimento anterior"
-                className="w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 flex items-center justify-center transition cursor-pointer"
+                className="btn-soft w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 flex items-center justify-center transition cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -987,7 +894,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                   }
                 }}
                 aria-label="Próximo depoimento"
-                className="w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 flex items-center justify-center transition cursor-pointer"
+                className="btn-soft w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 flex items-center justify-center transition cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -1003,7 +910,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
               return (
                 <div
                   key={item.id}
-                  className={`snap-start shrink-0 w-[85vw] max-w-[340px] md:w-auto md:max-w-none bg-[#0a0e1a] border p-6 rounded-2xl flex flex-col justify-between gap-5 transition-all duration-300 group ${
+                  className={`lift snap-start shrink-0 w-[85vw] max-w-[340px] md:w-auto md:max-w-none bg-[#0a0e1a] border p-6 rounded-2xl flex flex-col justify-between gap-5 transition-all duration-300 group ${
                     isHighlighted
                       ? 'border-cyan-400/70 bg-[#0d1325] shadow-lg shadow-cyan-500/15'
                       : 'border-cyan-950/90 hover:border-cyan-500/40 hover:bg-[#0d1325] hover:shadow-lg hover:shadow-cyan-500/10'
@@ -1042,8 +949,13 @@ export default function Marketplace_Client({ products, categories }: Marketplace
           </div>
         </section>
 
-        {/* 10. Faixa Horizontal de Destaque — Projeto 3D Sob Medida */}
-        <section aria-label="Projetos 3D sob medida">
+        {/* 6. Faixa Horizontal de Destaque — Projeto 3D Sob Medida */}
+        <section
+          id="projeto-sob-medida"
+          aria-label="Projetos 3D sob medida"
+          data-reveal
+          className="scroll-mt-24"
+        >
           <div className="relative overflow-hidden bg-gradient-to-r from-cyan-950/60 via-[#0a1324] to-[#0a0e1a] border border-cyan-800/40 hover:border-cyan-500/40 rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 transition-colors">
             <div
               aria-hidden="true"
@@ -1051,7 +963,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
             />
 
             <div className="relative z-10 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5 max-w-2xl">
-              <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 text-cyan-400 flex items-center justify-center shrink-0 shadow-lg shadow-cyan-500/10">
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 text-cyan-400 flex items-center justify-center shrink-0 shadow-lg shadow-cyan-500/10">
                 <Cpu className="w-6 h-6 sm:w-7 sm:h-7 stroke-[1.7]" />
               </div>
               <div className="space-y-1.5">
@@ -1062,47 +974,36 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                   Tem um arquivo STL ou ideia exclusiva? Produzimos sob medida.
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed">
-                  Envie sua referência ou modelo 3D para receber análise técnica de material, acabamento e prazo diretamente dos sócios da Lúmen 3D.
+                  Envie sua referência ou modelo 3D para receber análise técnica de material, acabamento e prazo diretamente da nossa equipe comercial.
                 </p>
               </div>
             </div>
 
-            <div className="relative z-10 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
-              <Link
-                href="/#orcamento"
-                className="btn-fx px-5 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition"
-              >
-                <span>Solicitar Orçamento 3D</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-
+            <div className="relative z-10 flex items-stretch sm:items-center shrink-0">
               <a
                 href={customWhatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn-soft px-5 py-3 rounded-xl bg-[#050811]/90 hover:bg-slate-900 text-cyan-300 border border-cyan-800/60 hover:border-cyan-500/50 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition"
+                className="btn-fx w-full sm:w-auto px-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition"
               >
-                <MessageCircle className="w-4 h-4 text-cyan-400" />
-                <span>WhatsApp Comercial</span>
+                <span>Solicitar Orçamento</span>
+                <ArrowRight className="w-4 h-4" />
               </a>
             </div>
           </div>
         </section>
-      </main>
 
-      {/* 11. Barra de Benefícios / Confiança (4 Colunas acima do Footer) */}
-      <section
-        aria-label="Diferenciais e garantias Lúmen 3D"
-        className="mt-6 border-t border-slate-800/80 bg-[#070b16]/80"
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+        {/* 7. Barra de Benefícios / Confiança (4 Colunas) */}
+        <section aria-label="Diferenciais e garantias Lúmen 3D">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {TRUST_PILLARS.map((pillar) => {
+            {TRUST_PILLARS.map((pillar, index) => {
               const Icon = pillar.icon
               return (
                 <div
                   key={pillar.title}
-                  className="flex items-center gap-4 p-4 rounded-2xl bg-[#0a0e1a]/80 border border-slate-800/70 hover:border-cyan-900/70 transition-colors"
+                  data-reveal
+                  data-reveal-delay={index * 100}
+                  className="hover-box-sway flex items-center gap-4 p-4 rounded-2xl bg-[#0a0e1a]/80 border border-slate-800/70 hover:border-cyan-900/70 transition-colors"
                 >
                   <div
                     className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${pillar.accentClass}`}
@@ -1121,8 +1022,338 @@ export default function Marketplace_Client({ products, categories }: Marketplace
               )
             })}
           </div>
-        </div>
-      </section>
+        </section>
+
+        {/* 8. Catálogo Completo Filtrável ("Explorar Catálogo" — Último bloco antes do Footer) */}
+        <section id="catalogo-marketplace" className="scroll-mt-24 space-y-6 pb-6">
+          <div className="relative z-20 bg-[#0a0e1a]/80 border border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-4">
+            {/* Linha superior: Título dinâmico + Contador + Seletor de Categoria + Ordenação */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                  {catalogHeading}
+                </h2>
+                <span className="text-xs font-medium text-slate-400 bg-[#050811] border border-slate-800 px-3 py-1 rounded-full">
+                  {filteredProducts.length}{' '}
+                  {filteredProducts.length === 1
+                    ? 'produto encontrado'
+                    : 'produtos encontrados'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {/* Dropdown customizado de Categoria */}
+                {categories.length > 0 && (
+                  <div ref={catalogCatMenuRef} className="relative flex items-center gap-2">
+                    <span className="text-xs font-medium text-slate-400 shrink-0">Categoria:</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenDropdown((prev) =>
+                          prev === 'catalog_category' ? null : 'catalog_category'
+                        )
+                      }
+                      aria-expanded={isCatalogCatOpen}
+                      aria-haspopup="menu"
+                      className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                        isCatalogCatOpen || selectedCategory
+                          ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/50 shadow-sm shadow-cyan-500/10'
+                          : 'bg-[#0a0e1a] hover:bg-slate-900 text-slate-200 border-slate-800/90 hover:border-cyan-500/50'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span className="whitespace-nowrap">
+                        {activeCategoryObj ? activeCategoryObj.label : 'Todas as Categorias'}
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+                          isCatalogCatOpen ? 'rotate-180 text-cyan-400' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {isCatalogCatOpen && (
+                      <div
+                        role="menu"
+                        aria-label="Filtrar catálogo por categoria"
+                        className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-64 sm:w-72 max-h-80 overflow-y-auto rounded-2xl bg-[#0a0e1a] border border-slate-800/90 shadow-2xl shadow-black/80 p-2 z-30 space-y-1"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleSelectCatalogCategory(null)}
+                          className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition text-left cursor-pointer ${
+                            selectedCategory === null
+                              ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
+                              : 'text-slate-300 hover:bg-slate-800/60 hover:text-white border border-transparent'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2.5">
+                            <LayoutGrid className="w-4 h-4 text-cyan-400 shrink-0" />
+                            <span>Todas as Categorias</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 shrink-0">
+                            {selectedCategory === null && (
+                              <Check className="w-3.5 h-3.5 text-cyan-400" />
+                            )}
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#050811] text-slate-400 border border-slate-800">
+                              {products.length}
+                            </span>
+                          </span>
+                        </button>
+
+                        <div className="h-px bg-slate-800/80 my-1" />
+
+                        {categories.map((cat) => {
+                          const Icon = getCategoryIcon(cat.iconKey)
+                          const isActive = selectedCategory === cat.key
+                          return (
+                            <button
+                              key={cat.key}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => handleSelectCatalogCategory(cat.key)}
+                              className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition text-left cursor-pointer ${
+                                isActive
+                                  ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
+                                  : 'text-slate-300 hover:bg-slate-800/60 hover:text-white border border-transparent'
+                              }`}
+                            >
+                              <span className="inline-flex items-center gap-2.5 min-w-0">
+                                <Icon className="w-4 h-4 text-cyan-400 shrink-0" />
+                                <span className="truncate">{cat.label}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 shrink-0">
+                                {isActive && <Check className="w-3.5 h-3.5 text-cyan-400" />}
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#050811] text-slate-400 border border-slate-800">
+                                  {cat.count}
+                                </span>
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Dropdown customizado de Ordenação */}
+                <div ref={catalogSortMenuRef} className="relative flex items-center gap-2">
+                  <span className="text-xs font-medium text-slate-400 shrink-0">Ordenar:</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenDropdown((prev) =>
+                        prev === 'catalog_sort' ? null : 'catalog_sort'
+                      )
+                    }
+                    aria-expanded={isCatalogSortOpen}
+                    aria-haspopup="menu"
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                      isCatalogSortOpen || sortBy !== 'newest'
+                        ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/50 shadow-sm shadow-cyan-500/10'
+                        : 'bg-[#0a0e1a] hover:bg-slate-900 text-slate-200 border-slate-800/90 hover:border-cyan-500/50'
+                    }`}
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <span className="whitespace-nowrap">{activeSortLabel}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+                        isCatalogSortOpen ? 'rotate-180 text-cyan-400' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {isCatalogSortOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Ordenar produtos do catálogo"
+                      className="absolute right-0 top-full mt-2 w-60 sm:w-64 rounded-2xl bg-[#0a0e1a] border border-slate-800/90 shadow-2xl shadow-black/80 p-2 z-30 space-y-1"
+                    >
+                      {SORT_OPTIONS.map((option) => {
+                        const isActive = sortBy === option.value
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleSelectCatalogSort(option.value)}
+                            className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition text-left cursor-pointer ${
+                              isActive
+                                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/40'
+                                : 'text-slate-300 hover:bg-slate-800/60 hover:text-white border border-transparent'
+                            }`}
+                          >
+                            <span className="truncate">{option.label}</span>
+                            {isActive && <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" />}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Linha inferior: Chips de modalidade + Apenas Destaques + Busca ativa + Limpar filtros */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800/70">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAvailability('all')
+                    if (activeNavTab === 'ready' || activeNavTab === 'made_to_order') {
+                      setActiveNavTab('all')
+                    }
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                    availability === 'all'
+                      ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-sm shadow-cyan-500/20'
+                      : 'bg-[#050811] text-slate-300 border-slate-800 hover:border-cyan-500/40 hover:text-cyan-300'
+                  }`}
+                >
+                  Todos
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMode = availability === 'ready' ? 'all' : 'ready'
+                    setAvailability(nextMode)
+                    setActiveNavTab(nextMode === 'ready' ? 'ready' : 'all')
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    availability === 'ready'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                      : 'bg-[#050811] text-slate-300 border-slate-800 hover:border-emerald-500/40 hover:text-emerald-300'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <span>Pronta Entrega</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMode = availability === 'mto' ? 'all' : 'mto'
+                    setAvailability(nextMode)
+                    setActiveNavTab(nextMode === 'mto' ? 'made_to_order' : 'all')
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    availability === 'mto'
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                      : 'bg-[#050811] text-slate-300 border-slate-800 hover:border-amber-500/40 hover:text-amber-300'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                  <span>Sob Encomenda</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setOnlyFeatured(!onlyFeatured)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    onlyFeatured
+                      ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/60 shadow-sm shadow-cyan-500/15'
+                      : 'bg-[#050811] text-slate-300 border-slate-800 hover:border-cyan-500/40 hover:text-cyan-300'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Apenas Destaques</span>
+                </button>
+
+                {query.trim().length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    title="Remover termo de busca"
+                    className="px-3 py-1.5 rounded-full text-xs font-bold bg-slate-900 text-slate-200 border border-slate-700 hover:border-cyan-500/40 inline-flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <span className="max-w-[180px] truncate">
+                      Busca: &ldquo;{query.trim()}&rdquo;
+                    </span>
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleClearAllFilters}
+                  className="btn-soft inline-flex items-center gap-1.5 text-xs font-bold text-cyan-400 hover:text-cyan-300 px-3 py-1.5 rounded-xl bg-cyan-950/30 hover:bg-cyan-950/50 border border-cyan-900/50 transition cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Limpar filtros</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Grid ou Estado Vazio */}
+          <div data-reveal>
+            {products.length === 0 ? (
+              <div className="bg-[#0a0e1a] border border-slate-800/80 rounded-2xl p-12 text-center space-y-4">
+                <p className="text-slate-300 font-semibold text-sm">
+                  Nenhum produto cadastrado no catálogo no momento.
+                </p>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  Já tem um modelo 3D em mente ou arquivo STL pronto? Solicite a produção sob medida diretamente com nossa equipe.
+                </p>
+                <div className="pt-2">
+                  <a
+                    href={customWhatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-fx inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition"
+                  >
+                    <span>Solicitar Projeto Sob Medida</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </a>
+                </div>
+              </div>
+            ) : filteredProducts.length === 0 ? (
+              <div className="bg-[#0a0e1a] border border-slate-800/80 rounded-2xl p-10 sm:p-14 text-center space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-cyan-950/40 border border-cyan-900/50 text-cyan-400 flex items-center justify-center mx-auto">
+                  <SearchX className="w-6 h-6 stroke-[1.7]" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-base font-bold text-white">
+                    Nenhum item encontrado com esses filtros
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
+                    Tente buscar por outro termo, trocar a categoria selecionada ou limpar os filtros ativos para visualizar todo o catálogo.
+                  </p>
+                </div>
+                <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleClearAllFilters}
+                    className="btn-fx inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Limpar filtros</span>
+                  </button>
+                  <a
+                    href={customWhatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-soft inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#050811] hover:bg-slate-900 text-cyan-300 border border-cyan-900/60 hover:border-cyan-500/40 font-bold text-xs transition"
+                  >
+                    <span>Encomendar peça personalizada</span>
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {filteredProducts.map((product, index) => (
+                  <Product_Card key={product.id} product={product} priority={index < 4} />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </main>
     </div>
   )
 }

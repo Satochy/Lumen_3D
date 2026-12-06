@@ -14,28 +14,32 @@ import { useSearchParams } from 'next/navigation'
 import { normalizeCategoryKey } from '@/lib/marketplace_categories'
 
 export type AvailabilityFilter = 'all' | 'ready' | 'mto'
-export type SortOption = 'recent' | 'price_asc' | 'price_desc' | 'name_asc'
+export type SortOption = 'newest' | 'best_sellers' | 'price_asc' | 'price_desc' | 'name_asc'
 
 interface MarketplaceFilterContextValue {
   query: string
   selectedCategory: string | null
   availability: AvailabilityFilter
+  onlyFeatured: boolean
   sortBy: SortOption
   hasActiveFilters: boolean
   setQuery: (value: string) => void
   setSelectedCategory: (categoryKey: string | null) => void
   setAvailability: (mode: AvailabilityFilter) => void
+  setOnlyFeatured: (value: boolean) => void
   setSortBy: (sort: SortOption) => void
+  resetCatalogFilters: () => void
   clearFilters: () => void
   scrollToCatalog: () => void
   scrollToFeatured: () => void
+  scrollToCustomOrder: () => void
 }
 
 const MarketplaceFilterContext = createContext<MarketplaceFilterContextValue | undefined>(undefined)
 
 function parseAvailabilityParam(raw: string | null): AvailabilityFilter {
   if (raw === 'pronta-entrega' || raw === 'ready') return 'ready'
-  if (raw === 'sob-encomenda' || raw === 'mto') return 'mto'
+  if (raw === 'sob-encomenda' || raw === 'mto' || raw === 'made_to_order') return 'mto'
   return 'all'
 }
 
@@ -46,10 +50,16 @@ function serializeAvailabilityParam(mode: AvailabilityFilter): string | null {
 }
 
 function parseSortParam(raw: string | null): SortOption {
-  if (raw === 'price_asc' || raw === 'price_desc' || raw === 'name_asc' || raw === 'recent') {
+  if (
+    raw === 'newest' ||
+    raw === 'best_sellers' ||
+    raw === 'price_asc' ||
+    raw === 'price_desc' ||
+    raw === 'name_asc'
+  ) {
     return raw
   }
-  return 'recent'
+  return 'newest'
 }
 
 function SearchParamsSyncer({
@@ -77,7 +87,8 @@ export default function Marketplace_Filter_Provider({ children }: { children: Re
   const [query, setQueryState] = useState('')
   const [selectedCategory, setSelectedCategoryState] = useState<string | null>(null)
   const [availability, setAvailabilityState] = useState<AvailabilityFilter>('all')
-  const [sortBy, setSortByState] = useState<SortOption>('recent')
+  const [onlyFeatured, setOnlyFeaturedState] = useState(false)
+  const [sortBy, setSortByState] = useState<SortOption>('newest')
   const lastInternalSearchRef = useRef<string | null>(null)
 
   const syncUrl = useCallback(
@@ -85,6 +96,7 @@ export default function Marketplace_Filter_Provider({ children }: { children: Re
       query: string
       selectedCategory: string | null
       availability: AvailabilityFilter
+      onlyFeatured: boolean
       sortBy: SortOption
     }) => {
       if (typeof window === 'undefined') return
@@ -110,7 +122,13 @@ export default function Marketplace_Filter_Provider({ children }: { children: Re
         params.delete('mode')
       }
 
-      if (next.sortBy !== 'recent') {
+      if (next.onlyFeatured) {
+        params.set('featured', '1')
+      } else {
+        params.delete('featured')
+      }
+
+      if (next.sortBy !== 'newest') {
         params.set('sort', next.sortBy)
       } else {
         params.delete('sort')
@@ -132,11 +150,13 @@ export default function Marketplace_Filter_Provider({ children }: { children: Re
     const rawCat = params.get('category')
     const urlCategory = rawCat && rawCat.trim() ? normalizeCategoryKey(rawCat) : null
     const urlAvailability = parseAvailabilityParam(params.get('mode'))
+    const urlFeatured = params.get('featured') === '1' || params.get('featured') === 'true'
     const urlSort = parseSortParam(params.get('sort'))
 
     setQueryState(urlQuery)
     setSelectedCategoryState(urlCategory)
     setAvailabilityState(urlAvailability)
+    setOnlyFeaturedState(urlFeatured)
     setSortByState(urlSort)
   }, [])
 
@@ -153,42 +173,71 @@ export default function Marketplace_Filter_Provider({ children }: { children: Re
   const setQuery = useCallback(
     (value: string) => {
       setQueryState(value)
-      syncUrl({ query: value, selectedCategory, availability, sortBy })
+      syncUrl({ query: value, selectedCategory, availability, onlyFeatured, sortBy })
     },
-    [selectedCategory, availability, sortBy, syncUrl]
+    [selectedCategory, availability, onlyFeatured, sortBy, syncUrl]
   )
 
   const setSelectedCategory = useCallback(
     (categoryKey: string | null) => {
       const normalized = categoryKey ? normalizeCategoryKey(categoryKey) : null
       setSelectedCategoryState(normalized)
-      syncUrl({ query, selectedCategory: normalized, availability, sortBy })
+      syncUrl({ query, selectedCategory: normalized, availability, onlyFeatured, sortBy })
     },
-    [query, availability, sortBy, syncUrl]
+    [query, availability, onlyFeatured, sortBy, syncUrl]
   )
 
   const setAvailability = useCallback(
     (mode: AvailabilityFilter) => {
       setAvailabilityState(mode)
-      syncUrl({ query, selectedCategory, availability: mode, sortBy })
+      syncUrl({ query, selectedCategory, availability: mode, onlyFeatured, sortBy })
     },
-    [query, selectedCategory, sortBy, syncUrl]
+    [query, selectedCategory, onlyFeatured, sortBy, syncUrl]
+  )
+
+  const setOnlyFeatured = useCallback(
+    (value: boolean) => {
+      setOnlyFeaturedState(value)
+      syncUrl({ query, selectedCategory, availability, onlyFeatured: value, sortBy })
+    },
+    [query, selectedCategory, availability, sortBy, syncUrl]
   )
 
   const setSortBy = useCallback(
     (sort: SortOption) => {
       setSortByState(sort)
-      syncUrl({ query, selectedCategory, availability, sortBy: sort })
+      syncUrl({ query, selectedCategory, availability, onlyFeatured, sortBy: sort })
     },
-    [query, selectedCategory, availability, syncUrl]
+    [query, selectedCategory, availability, onlyFeatured, syncUrl]
   )
+
+  const resetCatalogFilters = useCallback(() => {
+    setSelectedCategoryState(null)
+    setAvailabilityState('all')
+    setOnlyFeaturedState(false)
+    syncUrl({
+      query,
+      selectedCategory: null,
+      availability: 'all',
+      onlyFeatured: false,
+      sortBy,
+    })
+  }, [query, sortBy, syncUrl])
 
   const clearFilters = useCallback(() => {
     setQueryState('')
     setSelectedCategoryState(null)
     setAvailabilityState('all')
-    syncUrl({ query: '', selectedCategory: null, availability: 'all', sortBy })
-  }, [sortBy, syncUrl])
+    setOnlyFeaturedState(false)
+    setSortByState('newest')
+    syncUrl({
+      query: '',
+      selectedCategory: null,
+      availability: 'all',
+      onlyFeatured: false,
+      sortBy: 'newest',
+    })
+  }, [syncUrl])
 
   const scrollToCatalog = useCallback(() => {
     if (typeof document === 'undefined') return
@@ -206,37 +255,57 @@ export default function Marketplace_Filter_Provider({ children }: { children: Re
     }
   }, [])
 
+  const scrollToCustomOrder = useCallback(() => {
+    if (typeof document === 'undefined') return
+    const el = document.getElementById('projeto-sob-medida')
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [])
+
   const hasActiveFilters =
-    query.trim().length > 0 || selectedCategory !== null || availability !== 'all'
+    query.trim().length > 0 ||
+    selectedCategory !== null ||
+    availability !== 'all' ||
+    onlyFeatured ||
+    sortBy !== 'newest'
 
   const value = useMemo<MarketplaceFilterContextValue>(
     () => ({
       query,
       selectedCategory,
       availability,
+      onlyFeatured,
       sortBy,
       hasActiveFilters,
       setQuery,
       setSelectedCategory,
       setAvailability,
+      setOnlyFeatured,
       setSortBy,
+      resetCatalogFilters,
       clearFilters,
       scrollToCatalog,
       scrollToFeatured,
+      scrollToCustomOrder,
     }),
     [
       query,
       selectedCategory,
       availability,
+      onlyFeatured,
       sortBy,
       hasActiveFilters,
       setQuery,
       setSelectedCategory,
       setAvailability,
+      setOnlyFeatured,
       setSortBy,
+      resetCatalogFilters,
       clearFilters,
       scrollToCatalog,
       scrollToFeatured,
+      scrollToCustomOrder,
     ]
   )
 

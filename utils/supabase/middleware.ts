@@ -34,7 +34,7 @@ export const updateSession = async (request: NextRequest) => {
   const pathname = request.nextUrl.pathname
   const isProtectedRoute =
     pathname.startsWith('/admin') ||
-    pathname.startsWith('/profile')
+    (pathname.startsWith('/profile') && pathname !== '/profile/wishlist')
 
   if (!user && isProtectedRoute) {
     const loginUrl = request.nextUrl.clone()

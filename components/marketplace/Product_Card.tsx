@@ -15,8 +15,8 @@ interface ProductProps {
   slug: string
   description?: string | null
   price: number
-  images: string[]
-  category: string
+  images?: string[]
+  category: string | null
   stock?: number
   reservedStock?: number
   availableStock?: number
@@ -30,12 +30,16 @@ interface ProductCardProps {
   product: ProductProps
   priority?: boolean
   onWishlistRemoved?: () => void
+  cartButtonLabel?: string
+  redirectAfterAddToCart?: string
 }
 
 export default function Product_Card({
   product,
   priority = false,
   onWishlistRemoved,
+  cartButtonLabel,
+  redirectAfterAddToCart,
 }: ProductCardProps) {
   const router = useRouter()
   const { addItem } = useCart()
@@ -76,13 +80,19 @@ export default function Product_Card({
       weightGrams: product.weightGrams,
       dimensions: product.dimensions,
     })
+
+    if (redirectAfterAddToCart) {
+      router.push(redirectAfterAddToCart)
+      return
+    }
+
     setJustAdded(true)
   }
 
   return (
     <article
       onClick={() => router.push(detailHref)}
-      className="bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 hover:bg-[#0c1222] hover:shadow-xl hover:shadow-cyan-500/10 rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-300 group cursor-pointer h-full"
+      className="hover-btn-bounce bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 hover:bg-[#0c1222] hover:shadow-xl hover:shadow-cyan-500/10 rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-300 group cursor-pointer h-full"
     >
       {/* Mídia do Produto + Badges Reais */}
       <div className="relative aspect-square w-full bg-[#050811] border-b border-slate-800/70 overflow-hidden flex flex-col items-center justify-center">
@@ -213,7 +223,7 @@ export default function Product_Card({
             ) : (
               <>
                 <ShoppingCart className="w-3.5 h-3.5 stroke-[2.2]" />
-                <span>+ Carrinho</span>
+                <span>{cartButtonLabel || '+ Carrinho'}</span>
               </>
             )}
           </button>

@@ -7,20 +7,16 @@ import { Heart } from 'lucide-react'
 import { useWishlist } from '@/context/Wishlist_Context'
 
 interface WishlistHeaderButtonProps {
-  userId: string | null
+  userId?: string | null
 }
 
-export default function Wishlist_Header_Button({ userId }: WishlistHeaderButtonProps) {
+export default function Wishlist_Header_Button({ userId = null }: WishlistHeaderButtonProps) {
   const pathname = usePathname()
   const { syncSessionUser } = useWishlist()
 
   useEffect(() => {
     syncSessionUser(userId)
   }, [userId, syncSessionUser])
-
-  if (!userId) {
-    return null
-  }
 
   const isActive = pathname === '/profile/wishlist'
 
