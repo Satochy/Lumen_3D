@@ -1,9 +1,8 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { Header, Footer } from '@/components/layout'
+import { Header, Footer, Header_Shop_Actions } from '@/components/layout'
 import Profile_Navbar from '@/components/profile/Profile_Navbar'
 import My_Orders_Client from '@/components/profile/My_Orders_Client'
-import Cart_Button from '@/components/cart/Cart_Button'
 import { getCurrentUser } from '@/lib/auth'
 import { syncOrderWithMercadoPago } from '@/lib/mercadopago_sync'
 import { getClientOrdersAction } from '@/app/actions/client_orders_actions'
@@ -32,7 +31,7 @@ export default async function UserOrdersPage({
 
   return (
     <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col font-sans">
-      <Header user={user} logoHref="/" actions={<Cart_Button />}>
+      <Header user={user} logoHref="/" actions={<Header_Shop_Actions userId={user.id} />}>
         <Profile_Navbar />
       </Header>
 

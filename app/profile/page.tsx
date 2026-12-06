@@ -1,8 +1,7 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { Header, Footer } from '@/components/layout'
+import { Header, Footer, Header_Shop_Actions } from '@/components/layout'
 import Profile_Navbar from '@/components/profile/Profile_Navbar'
-import Cart_Button from '@/components/cart/Cart_Button'
 import { getCurrentUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import Profile_Client from '@/components/profile/Profile_Client'
@@ -29,7 +28,7 @@ export default async function ProfilePage() {
 
   return (
     <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col font-sans">
-      <Header user={sessionUser} logoHref="/" actions={<Cart_Button />}>
+      <Header user={sessionUser} logoHref="/" actions={<Header_Shop_Actions userId={sessionUser.id} />}>
         <Profile_Navbar />
       </Header>
 
@@ -41,12 +40,20 @@ export default async function ProfilePage() {
               Gerencie seu perfil, foto de exibição, verificação de e-mail e endereços.
             </p>
           </div>
-          <Link
-            href="/profile/orders"
-            className="px-4 py-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-cyan-500/40 text-xs font-bold text-cyan-400 transition w-fit"
-          >
-            Ver Meus Pedidos →
-          </Link>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/profile/wishlist"
+              className="px-4 py-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-rose-500/40 text-xs font-bold text-rose-400 transition w-fit"
+            >
+              Lista de Desejos
+            </Link>
+            <Link
+              href="/profile/orders"
+              className="px-4 py-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-cyan-500/40 text-xs font-bold text-cyan-400 transition w-fit"
+            >
+              Ver Meus Pedidos →
+            </Link>
+          </div>
         </div>
 
         <Profile_Client

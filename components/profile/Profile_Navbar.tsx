@@ -11,6 +11,7 @@ export default function Profile_Navbar() {
     { href: '/marketplace', label: 'Marketplace' },
     { href: '/profile', label: 'Minha Conta' },
     { href: '/profile/orders', label: 'Meus Pedidos' },
+    { href: '/profile/wishlist', label: 'Lista de Desejos' },
   ]
 
   return (

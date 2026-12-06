@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Box, Check, Clock, ShoppingBag } from 'lucide-react'
+import { Box, Check, Clock, ShoppingCart } from 'lucide-react'
 import { useCart } from '@/context/Cart_Context'
 import { formatCurrency } from '@/lib/format_currency'
+import Wishlist_Button from '@/components/wishlist/Wishlist_Button'
 
 interface ProductProps {
   id: string
@@ -28,9 +29,14 @@ interface ProductProps {
 interface ProductCardProps {
   product: ProductProps
   priority?: boolean
+  onWishlistRemoved?: () => void
 }
 
-export default function Product_Card({ product, priority = false }: ProductCardProps) {
+export default function Product_Card({
+  product,
+  priority = false,
+  onWishlistRemoved,
+}: ProductCardProps) {
   const router = useRouter()
   const { addItem } = useCart()
   const [justAdded, setJustAdded] = useState(false)
@@ -120,6 +126,15 @@ export default function Product_Card({ product, priority = false }: ProductCardP
                 : 'Esgotado'}
           </span>
         </div>
+
+        {/* Botão Favoritar (Wishlist) com isolamento de clique */}
+        <div className="absolute bottom-3 right-3 z-20">
+          <Wishlist_Button
+            productId={product.id}
+            variant="icon"
+            onRemoved={onWishlistRemoved}
+          />
+        </div>
       </div>
 
       {/* Informações e Ação */}
@@ -197,7 +212,7 @@ export default function Product_Card({ product, priority = false }: ProductCardP
               </>
             ) : (
               <>
-                <ShoppingBag className="w-3.5 h-3.5 stroke-[2.2]" />
+                <ShoppingCart className="w-3.5 h-3.5 stroke-[2.2]" />
                 <span>+ Carrinho</span>
               </>
             )}

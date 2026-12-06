@@ -124,6 +124,7 @@ model User {
   questions      Question[]
   addresses      Address[]
   paymentMethods PaymentMethod[]
+  wishlistItems  WishlistItem[]
 
   @@map("users")
 }
@@ -184,6 +185,7 @@ model Product {
   questions         Question[]
   stockReservations StockReservation[]
   stockMovements    StockMovement[]
+  wishlistItems     WishlistItem[]
 
   @@map("products")
 }
@@ -429,4 +431,17 @@ model PaymentWebhookLog {
   updatedAt        DateTime                @default(now()) @updatedAt
 
   @@map("payment_webhook_logs")
+}
+
+model WishlistItem {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([userId, createdAt])
+  @@map("wishlist_items")
 }

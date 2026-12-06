@@ -1,9 +1,9 @@
 import Image from 'next/image'
-import { Header, Footer } from '@/components/layout'
+import { Header, Footer, Header_Shop_Actions } from '@/components/layout'
 import { prisma } from '@/lib/prisma'
-import Cart_Button from '@/components/cart/Cart_Button'
 import { notFound } from 'next/navigation'
 import { AddToCartButton } from '@/components/cart/Add_To_Cart_Button'
+import Wishlist_Button from '@/components/wishlist/Wishlist_Button'
 import { serializeProduct, type PublicProduct } from '@/lib/product_helpers'
 import { formatCurrency } from '@/lib/format_currency'
 import { getCurrentUser } from '@/lib/auth'
@@ -43,7 +43,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
 
   return (
     <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col font-sans">
-      <Header user={user} logoHref="/" actions={<Cart_Button />}>
+      <Header user={user} logoHref="/" actions={<Header_Shop_Actions userId={user?.id ?? null} />}>
         <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-300"></nav>
       </Header>
 
@@ -135,7 +135,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
               </div>
             </div>
 
-            <div className="pt-6 border-t border-slate-800/80 flex items-center gap-4">
+            <div className="pt-6 border-t border-slate-800/80 flex flex-wrap items-center gap-3">
               <AddToCartButton
                 product={{
                   ...product,
@@ -145,6 +145,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
                   productionDays: product.productionDays,
                 }}
               />
+              <Wishlist_Button productId={product.id} variant="button" />
             </div>
           </div>
         </div>

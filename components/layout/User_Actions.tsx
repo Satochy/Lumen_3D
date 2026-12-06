@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { useState, useRef, useEffect } from 'react'
-import { LogOut, User as UserIcon, Settings, Package } from 'lucide-react'
+import { LogOut, User as UserIcon, Settings, Package, Heart } from 'lucide-react'
 import { signOut } from '@/app/actions/auth_actions'
 
 interface UserType {
@@ -116,6 +116,15 @@ export default function User_Actions({ user }: { user?: UserType | null }) {
             >
               <Package className="w-3.5 h-3.5 text-slate-400" />
               Meus Pedidos
+            </Link>
+
+            <Link
+              href="/profile/wishlist"
+              onClick={() => setIsOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-900/80 hover:text-white transition flex items-center gap-2.5"
+            >
+              <Heart className="w-3.5 h-3.5 text-slate-400" />
+              Lista de Desejos
             </Link>
 
             <button

@@ -1,7 +1,6 @@
 import { Layers, ShieldCheck, Truck } from 'lucide-react'
-import { Header, Footer } from '@/components/layout'
+import { Header, Footer, Header_Shop_Actions } from '@/components/layout'
 import { prisma } from '@/lib/prisma'
-import Cart_Button from '@/components/cart/Cart_Button'
 import Marketplace_Filter_Provider from '@/components/marketplace/Marketplace_Filter_Context'
 import Marketplace_Search_Bar from '@/components/marketplace/Marketplace_Search_Bar'
 import Marketplace_Client from '@/components/marketplace/Marketplace_Client'
@@ -71,7 +70,7 @@ export default async function MarketplacePage() {
         </div>
 
         {/* 2. Header Principal + Busca Integrada */}
-        <Header user={user} logoHref="/" actions={<Cart_Button />}>
+        <Header user={user} logoHref="/" actions={<Header_Shop_Actions userId={user?.id ?? null} />}>
           <div className="hidden md:flex flex-1 max-w-md lg:max-w-lg mx-4 lg:mx-8">
             <Marketplace_Search_Bar />
           </div>
