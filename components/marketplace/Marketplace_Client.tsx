@@ -143,16 +143,14 @@ export default function Marketplace_Client({
     []
   )
 
-  // Controle de rolagem do carrossel "Destaques para Você"
+  // Controle de rolagem do carrossel "Produtos em destaque"
   const featuredTrackRef = useRef<HTMLDivElement>(null)
-  const [canScrollFeaturedLeft, setCanScrollFeaturedLeft] = useState(false)
-  const [canScrollFeaturedRight, setCanScrollFeaturedRight] = useState(false)
+  const [hasFeaturedOverflow, setHasFeaturedOverflow] = useState(false)
 
   // Controle de rolagem da seção de Depoimentos
   const feedbacksTrackRef = useRef<HTMLDivElement>(null)
   const [canScrollFeedbacksLeft, setCanScrollFeedbacksLeft] = useState(false)
   const [canScrollFeedbacksRight, setCanScrollFeedbacksRight] = useState(false)
-  const [highlightedFeedbackIndex, setHighlightedFeedbackIndex] = useState<number | null>(null)
 
   // Fecha qualquer dropdown aberto ao clicar fora ou pressionar Escape
   useEffect(() => {
@@ -277,15 +275,13 @@ export default function Marketplace_Client({
   )
 
   useEffect(() => {
-    const featuredEl = featuredTrackRef.current
     const feedbacksEl = feedbacksTrackRef.current
 
     const syncAll = () => {
-      updateTrackScrollState(
-        featuredTrackRef.current,
-        setCanScrollFeaturedLeft,
-        setCanScrollFeaturedRight
-      )
+      if (featuredTrackRef.current) {
+        const { scrollWidth, clientWidth } = featuredTrackRef.current
+        setHasFeaturedOverflow(scrollWidth > clientWidth + 4)
+      }
       updateTrackScrollState(
         feedbacksTrackRef.current,
         setCanScrollFeedbacksLeft,
@@ -295,21 +291,17 @@ export default function Marketplace_Client({
 
     syncAll()
 
-    const onFeaturedScroll = () =>
-      updateTrackScrollState(featuredEl, setCanScrollFeaturedLeft, setCanScrollFeaturedRight)
     const onFeedbacksScroll = () =>
       updateTrackScrollState(feedbacksEl, setCanScrollFeedbacksLeft, setCanScrollFeedbacksRight)
 
-    featuredEl?.addEventListener('scroll', onFeaturedScroll, { passive: true })
     feedbacksEl?.addEventListener('scroll', onFeedbacksScroll, { passive: true })
     window.addEventListener('resize', syncAll)
 
     return () => {
-      featuredEl?.removeEventListener('scroll', onFeaturedScroll)
       feedbacksEl?.removeEventListener('scroll', onFeedbacksScroll)
       window.removeEventListener('resize', syncAll)
     }
-  }, [featuredProducts.length, updateTrackScrollState])
+  }, [featuredProducts.length, publicReviews.length, updateTrackScrollState])
 
   const scrollTrackBy = (el: HTMLDivElement | null, direction: 'left' | 'right') => {
     if (!el) return
@@ -319,6 +311,25 @@ export default function Marketplace_Client({
       behavior: 'smooth',
     })
   }
+
+  const handleAdvanceFeatured = () => {
+    const el = featuredTrackRef.current
+    if (!el) return
+    if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 4) {
+      el.scrollTo({ left: 0, behavior: 'smooth' })
+    } else {
+      scrollTrackBy(el, 'right')
+    }
+  }
+
+  const averageRating = useMemo(() => {
+    if (publicReviews.length === 0) return 0
+    const sum = publicReviews.reduce((acc, item) => acc + item.rating, 0)
+    return Math.round((sum / publicReviews.length) * 10) / 10
+  }, [publicReviews])
+
+  const formattedAverageRating = averageRating.toFixed(1).replace('.', ',')
+  const hasFeedbacksOverflow = canScrollFeedbacksLeft || canScrollFeedbacksRight
 
   const handleSelectCategory = (categoryKey: string | null) => {
     setSelectedCategory(categoryKey)
@@ -758,7 +769,7 @@ export default function Marketplace_Client({
                 </p>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-3">
+              <div className="flex items-center justify-end">
                 <button
                   type="button"
                   onClick={scrollToCatalog}
@@ -767,42 +778,34 @@ export default function Marketplace_Client({
                   <span>Ver catálogo completo</span>
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                 </button>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => scrollTrackBy(featuredTrackRef.current, 'left')}
-                    disabled={!canScrollFeaturedLeft}
-                    aria-label="Rolar destaques para a esquerda"
-                    className="btn-soft w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollTrackBy(featuredTrackRef.current, 'right')}
-                    disabled={!canScrollFeaturedRight}
-                    aria-label="Rolar destaques para a direita"
-                    className="btn-soft w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
               </div>
             </div>
 
-            <div
-              ref={featuredTrackRef}
-              className="flex gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-2"
-            >
-              {featuredProducts.map((product, index) => (
-                <div
-                  key={product.id}
-                  className="snap-start shrink-0 w-[264px] sm:w-[280px] lg:w-[290px]"
+            <div className="relative">
+              <div
+                ref={featuredTrackRef}
+                className="flex gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-3 pb-5 -mt-3 -mb-3 px-2 -mx-2"
+              >
+                {featuredProducts.map((product, index) => (
+                  <div
+                    key={product.id}
+                    className="snap-start shrink-0 w-[264px] sm:w-[280px] lg:w-[290px]"
+                  >
+                    <Product_Card product={product} priority={index < 4} />
+                  </div>
+                ))}
+              </div>
+
+              {hasFeaturedOverflow && (
+                <button
+                  type="button"
+                  onClick={handleAdvanceFeatured}
+                  aria-label="Avançar produtos em destaque"
+                  className="btn-soft absolute -right-2 sm:-right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#0a0e1a]/90 border border-slate-700/80 hover:border-cyan-500/60 text-slate-200 hover:text-cyan-400 shadow-lg shadow-black/50 backdrop-blur-md flex items-center justify-center transition cursor-pointer"
                 >
-                  <Product_Card product={product} priority={index < 4} />
-                </div>
-              ))}
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
             </div>
           </section>
         )}
@@ -831,7 +834,7 @@ export default function Marketplace_Client({
           </div>
         </section>
 
-        {/* Seção de Prova Social */}
+        {/* 5. Seção de Prova Social */}
         <section aria-label="Depoimentos de clientes" data-reveal className="space-y-6 pt-2">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
@@ -846,58 +849,24 @@ export default function Marketplace_Client({
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5 self-end">
-              <button
-                type="button"
-                onClick={() => {
-                  if (canScrollFeedbacksLeft || canScrollFeedbacksRight) {
-                    scrollTrackBy(feedbacksTrackRef.current, 'left')
-                  } else {
-                    setHighlightedFeedbackIndex((prev) =>
-                      prev === null
-                        ? publicReviews.length - 1
-                        : (prev - 1 + publicReviews.length) % publicReviews.length
-                    )
-                  }
-                }}
-                aria-label="Depoimento anterior"
-                className="btn-soft w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 flex items-center justify-center transition cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (canScrollFeedbacksLeft || canScrollFeedbacksRight) {
-                    scrollTrackBy(feedbacksTrackRef.current, 'right')
-                  } else {
-                    setHighlightedFeedbackIndex((prev) =>
-                      prev === null ? 0 : (prev + 1) % publicReviews.length
-                    )
-                  }
-                }}
-                aria-label="Próximo depoimento"
-                className="btn-soft w-9 h-9 rounded-xl bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-400 flex items-center justify-center transition cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs bg-[#0a0e1a] border border-cyan-950/90 w-fit shrink-0">
+             <span className="font-semibold text-slate-400">Avaliação Média:</span>
+             <span className="text-xs sm:text-sm font-extrabold text-white tabular-nums">
+                {formattedAverageRating}/5{' '}
+             </span>
+             <Star_Rating value={averageRating} size="sm" />
             </div>
           </div>
 
-          <div
-            ref={feedbacksTrackRef}
-            className="flex md:grid md:grid-cols-3 gap-5 overflow-x-auto md:overflow-visible snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1"
-          >
-            {publicReviews.map((item, idx) => {
-              const isHighlighted = highlightedFeedbackIndex === idx
-              return (
+          <div className="relative">
+            <div
+              ref={feedbacksTrackRef}
+              className="flex gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-3 pb-5 -mt-3 -mb-3 px-2 -mx-2"
+            >
+              {publicReviews.map((item) => (
                 <div
                   key={item.id}
-                  className={`lift snap-start shrink-0 w-[85vw] max-w-[340px] md:w-auto md:max-w-none bg-[#0a0e1a] border p-6 rounded-2xl flex flex-col justify-between gap-5 transition-all duration-300 group ${
-                    isHighlighted
-                      ? 'border-cyan-400/70 bg-[#0d1325] shadow-lg shadow-cyan-500/15'
-                      : 'border-cyan-950/90 hover:border-cyan-500/40 hover:bg-[#0d1325] hover:shadow-lg hover:shadow-cyan-500/10'
-                  }`}
+                  className="lift w-full md:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)] shrink-0 snap-start bg-[#0a0e1a] border border-cyan-950/90 hover:border-cyan-500/40 hover:bg-[#0d1325] hover:shadow-lg hover:shadow-cyan-500/10 p-6 rounded-2xl flex flex-col justify-between gap-5 transition-all duration-300 group"
                 >
                   <div className="space-y-3">
                     <Star_Rating value={item.rating} size="sm" />
@@ -931,17 +900,35 @@ export default function Marketplace_Client({
                         {item.authorLocation}
                       </span>
                     </div>
-                    <Quote
-                      className={`w-6 h-6 transition-colors duration-300 shrink-0 ${
-                        isHighlighted
-                          ? 'text-cyan-400/60'
-                          : 'text-cyan-500/20 group-hover:text-cyan-400/50'
-                      }`}
-                    />
+                    <Quote className="w-6 h-6 text-cyan-500/20 group-hover:text-cyan-400/50 transition-colors duration-300 shrink-0" />
                   </div>
                 </div>
-              )
-            })}
+              ))}
+            </div>
+
+            {hasFeedbacksOverflow && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => scrollTrackBy(feedbacksTrackRef.current, 'left')}
+                  disabled={!canScrollFeedbacksLeft}
+                  aria-label="Ver feedbacks anteriores"
+                  className="btn-soft absolute -left-2 sm:-left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#0a0e1a]/90 border border-slate-700/80 hover:border-cyan-500/60 text-slate-200 hover:text-cyan-400 shadow-lg shadow-black/50 backdrop-blur-md flex items-center justify-center transition cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => scrollTrackBy(feedbacksTrackRef.current, 'right')}
+                  disabled={!canScrollFeedbacksRight}
+                  aria-label="Ver próximos feedbacks"
+                  className="btn-soft absolute -right-2 sm:-right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#0a0e1a]/90 border border-slate-700/80 hover:border-cyan-500/60 text-slate-200 hover:text-cyan-400 shadow-lg shadow-black/50 backdrop-blur-md flex items-center justify-center transition cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
           </div>
         </section>
 

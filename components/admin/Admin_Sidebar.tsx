@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard,
-  ShoppingBag,
+  ShoppingCart,
   Printer,
   MessageSquarePlus,
   Boxes,
@@ -49,7 +49,7 @@ export default function Admin_Sidebar({ adminUser, counts }: AdminSidebarProps) 
     {
       href: '/admin/orders',
       label: 'Gerenciar Vendas',
-      icon: ShoppingBag,
+      icon: ShoppingCart,
       badge: counts?.readyShipping
         ? { text: `${counts.readyShipping} pronto`, style: 'bg-teal-500/15 text-teal-300 border-teal-500/30' }
         : undefined,

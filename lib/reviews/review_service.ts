@@ -4,7 +4,6 @@ import { prisma } from '@/lib/prisma'
 const publicReviewInclude = {
   user: {
     select: {
-      name: true,
       username: true,
     },
   },
@@ -41,7 +40,7 @@ export interface PublicReviewItem {
 export const MOCK_REVIEWS: PublicReviewItem[] = [
   {
     id: 'mock-gabriel-hiroshi',
-    authorName: 'Gabriel Hiroshi',
+    authorName: 'Oikawa Hiro',
     authorLocation: 'Itapetininga - SP',
     rating: 5,
     comment:
@@ -54,7 +53,7 @@ export const MOCK_REVIEWS: PublicReviewItem[] = [
   },
   {
     id: 'mock-maria-clara',
-    authorName: 'Maria Clara',
+    authorName: 'Madi',
     authorLocation: 'Itapetininga - SP',
     rating: 5,
     comment:
@@ -67,7 +66,7 @@ export const MOCK_REVIEWS: PublicReviewItem[] = [
   },
   {
     id: 'mock-miguel-segato',
-    authorName: 'Miguel Segato',
+    authorName: 'Vmike Ghost',
     authorLocation: 'Sorocaba - SP',
     rating: 5,
     comment:
@@ -95,12 +94,10 @@ function extractAuthorLocation(shippingAddressSnapshot: unknown): string {
   return 'Brasil'
 }
 
-function formatAuthorName(user: { name: string | null; username: string | null }): string {
-  const name = user.name?.trim()
-  if (name) return name
+function formatAuthorName(user: { username: string | null }): string {
   const username = user.username?.trim()
   if (username) return username
-  return 'Cliente Lúmen 3D'
+  return 'Cliente Lúmen'
 }
 
 /**
@@ -139,8 +136,7 @@ export async function getPublicReviews(limit = 6): Promise<PublicReviewItem[]> {
     return realReviews
   }
 
-  const neededMocks = 3 - realReviews.length
-  return [...realReviews, ...MOCK_REVIEWS.slice(0, neededMocks)]
+  return [...realReviews, ...MOCK_REVIEWS]
 }
 
 /**
