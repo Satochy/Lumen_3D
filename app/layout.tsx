@@ -3,6 +3,7 @@ import './globals.css'
 import Scroll_Reveal from '@/components/Scroll_Reveal'
 import { CartProvider } from '@/context/Cart_Context'
 import { WishlistProvider } from '@/context/Wishlist_Context'
+import Review_Prompt_Manager from '@/components/reviews/Review_Prompt_Manager'
 
 
 export const metadata: Metadata = {
@@ -31,6 +32,7 @@ export default function RootLayout({
         <CartProvider>
           <WishlistProvider>
             <Scroll_Reveal />
+            <Review_Prompt_Manager />
             {children}
           </WishlistProvider>
         </CartProvider>

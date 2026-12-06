@@ -12,6 +12,8 @@ import { getCurrentUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { isOrderFinalized } from '@/lib/order_presenter'
 import { releaseReservationAtomically } from '@/lib/stock/reservation_service'
+import { sendOrderReviewRequestEmail } from '@/lib/email/review_email'
+import type { SerializedUserReview } from '@/app/actions/review_actions'
 
 export interface SerializedClientOrderItem {
   id: string
@@ -26,6 +28,9 @@ export interface SerializedClientOrderItem {
   variantAttributesSnapshot: Record<string, unknown> | null
   readyAt: string | null
   productionStatus: OrderItemProductionStatus
+  productSlug: string | null
+  productImage: string | null
+  existingReview: SerializedUserReview | null
 }
 
 export interface SerializedClientOrder {
@@ -77,13 +82,42 @@ export async function getClientOrdersAction(): Promise<ClientOrdersActionRespons
       }
     }
 
-    const orders = await prisma.order.findMany({
-      where: { userId: user.id },
-      include: {
-        items: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    })
+    const [orders, userReviews] = await Promise.all([
+      prisma.order.findMany({
+        where: { userId: user.id },
+        include: {
+          items: {
+            include: {
+              product: {
+                select: {
+                  slug: true,
+                  images: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.productReview.findMany({
+        where: { userId: user.id },
+      }),
+    ])
+
+    const reviewByProductId = new Map<string, SerializedUserReview>()
+    for (const review of userReviews) {
+      reviewByProductId.set(review.productId, {
+        id: review.id,
+        userId: review.userId,
+        productId: review.productId,
+        orderId: review.orderId,
+        orderItemId: review.orderItemId,
+        rating: Number(review.rating),
+        comment: review.comment,
+        createdAt: review.createdAt.toISOString(),
+        updatedAt: review.updatedAt.toISOString(),
+      })
+    }
 
     const serializedOrders: SerializedClientOrder[] = orders.map((order) => {
       const isFin = isOrderFinalized(order)
@@ -138,6 +172,11 @@ export async function getClientOrdersAction(): Promise<ClientOrdersActionRespons
               : null,
           readyAt: item.readyAt ? item.readyAt.toISOString() : null,
           productionStatus: item.productionStatus,
+          productSlug: item.product?.slug ?? null,
+          productImage: item.product?.images?.[0] ?? null,
+          existingReview: item.productId
+            ? (reviewByProductId.get(item.productId) ?? null)
+            : null,
         })),
       }
     })
@@ -225,6 +264,8 @@ export async function confirmOrderDeliveryByClientAction(
         adminNotes: updatedNotes,
       },
     })
+
+    await sendOrderReviewRequestEmail(orderId)
 
     revalidatePath('/profile/orders')
     revalidatePath('/admin/orders')

@@ -146,7 +146,7 @@ export default function Profile_Client({ user, addresses }: ProfileClientProps) 
                   className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5 text-cyan-400" />
-                  Escolher Foto de Perfil
+                  Definir Foto de Perfil
                 </label>
                 <input
                   id="avatar-upload"
@@ -164,7 +164,7 @@ export default function Profile_Client({ user, addresses }: ProfileClientProps) 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-slate-300">
-                  Username (Exibição)
+                  Username
                 </label>
                 <input
                   name="username"
@@ -192,7 +192,7 @@ export default function Profile_Client({ user, addresses }: ProfileClientProps) 
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-slate-300">
-                  E-mail da Conta
+                  Endereço de E-mail
                 </label>
                 <input
                   type="email"
@@ -218,12 +218,12 @@ export default function Profile_Client({ user, addresses }: ProfileClientProps) 
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-slate-300">
-                  Telefone / WhatsApp
+                  N. de Telefone / WhatsApp
                 </label>
                 <input
                   name="phone"
                   type="text"
-                  placeholder="(15) 99999-9999"
+                  placeholder="(XX) XXXX-XXXX"
                   defaultValue={user.phone ?? ''}
                   aria-label="Telefone ou WhatsApp"
                   className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-cyan-400"
@@ -232,14 +232,14 @@ export default function Profile_Client({ user, addresses }: ProfileClientProps) 
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-slate-300">
-                  CPF (para emissão / envio)
+                  CPF
                 </label>
                 <input
                   name="cpf"
                   type="text"
-                  placeholder="000.000.000-00"
+                  placeholder="xxx.xxx.xxx-xx"
                   defaultValue={user.cpf ?? ''}
-                  aria-label="CPF para emissão e envio"
+                  aria-label="CPF"
                   className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-cyan-400"
                 />
               </div>
@@ -329,8 +329,8 @@ export default function Profile_Client({ user, addresses }: ProfileClientProps) 
               name="zipCode"
               type="text"
               required
-              placeholder="CEP (00000-000)"
-              aria-label="CEP (00000-000)"
+              placeholder="CEP (xxxxx-xxx)"
+              aria-label="CEP (xxxxx-xxx)"
               className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
             />
             <div className="grid grid-cols-3 gap-2">

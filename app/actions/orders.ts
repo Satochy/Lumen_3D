@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma'
 import { LogisticsStatus, StockMovementType, OrderOccurrenceStatus, Prisma } from '@prisma/client'
 import { revalidatePath } from 'next/cache'
 import { isOrderFinalized } from '@/lib/order_presenter'
+import { sendOrderReviewRequestEmail } from '@/lib/email/review_email'
 
 function getErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof Error) return err.message
@@ -221,6 +222,9 @@ async function setOrderLogisticsStatus(
       where: { id: orderId },
       data: updateData,
     })
+    if (logisticsStatus === 'DELIVERED') {
+      await sendOrderReviewRequestEmail(orderId)
+    }
   }
 
   revalidatePath('/admin/orders')
@@ -575,6 +579,8 @@ export async function confirmLocalDeliveryAction(
       },
     })
 
+    await sendOrderReviewRequestEmail(orderId)
+
     revalidatePath('/admin/orders')
     revalidatePath('/admin')
     revalidatePath('/admin/finance')
@@ -652,6 +658,8 @@ export async function finalizeOrderAdminAction(
         adminNotes: updatedNotes,
       },
     })
+
+    await sendOrderReviewRequestEmail(orderId)
 
     revalidatePath('/admin/orders')
     revalidatePath('/admin')

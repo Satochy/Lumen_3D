@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth'
+import { sendOrderReviewRequestEmail } from '@/lib/email/review_email'
 import { prisma } from '@/lib/prisma'
 import { sanitizeCEP, isValidCEP, isLocalShippingRegion } from '@/lib/shipping/shipping_utils'
 
@@ -945,6 +946,8 @@ export async function syncMelhorEnvioDeliveryStatusAction(
         adminNotes: updatedNotes,
       },
     })
+
+    await sendOrderReviewRequestEmail(orderId)
 
     revalidatePath('/admin/orders')
     revalidatePath('/admin')

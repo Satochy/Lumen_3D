@@ -37,8 +37,13 @@ export const updateSession = async (request: NextRequest) => {
     (pathname.startsWith('/profile') && pathname !== '/profile/wishlist')
 
   if (!user && isProtectedRoute) {
+    const requestedPath = `${request.nextUrl.pathname}${request.nextUrl.search}`
     const loginUrl = request.nextUrl.clone()
     loginUrl.pathname = '/login'
+    loginUrl.search = ''
+    if (requestedPath && requestedPath !== '/login') {
+      loginUrl.searchParams.set('redirect', requestedPath)
+    }
     return NextResponse.redirect(loginUrl)
   }
 

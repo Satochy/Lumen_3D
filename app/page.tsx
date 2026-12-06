@@ -10,12 +10,13 @@ import {
 } from '@/components/sections'
 import { prisma } from '@/lib/prisma'
 import { activeProducts, serializeProduct, type PublicProduct } from '@/lib/product_helpers'
+import { getPublicReviews } from '@/lib/reviews/review_service'
 
 // Revalidação em segundo plano a cada 60s com invalidação instantânea sob demanda via revalidatePath('/')
 export const revalidate = 60
 
 export default async function Landing_Page() {
-  const [user, rawProducts] = await Promise.all([
+  const [user, rawProducts, reviews] = await Promise.all([
     getCurrentUser(),
     prisma.product
       .findMany({
@@ -46,6 +47,7 @@ export default async function Landing_Page() {
         console.warn('Tabela de produtos vazia ou banco desconectado:', error)
         return []
       }),
+    getPublicReviews(6),
   ])
 
   // Converte o Decimal do Prisma para number usando serializeProduct
@@ -62,7 +64,7 @@ export default async function Landing_Page() {
         <Hero_Section />
         <Catalog_Section products={products} />
         <Delivery_Section />
-        <Feedbacks_Section />
+        <Feedbacks_Section reviews={reviews} />
         <About_Section />
         <Especial_Order_Section />
       </main>

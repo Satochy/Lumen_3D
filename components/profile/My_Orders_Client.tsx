@@ -15,6 +15,8 @@ import {
   CheckCircle2,
   MapPin,
   XCircle,
+  Star,
+  Pencil,
 } from 'lucide-react'
 import { isOrderExpired } from '@/lib/order_presenter'
 import {
@@ -23,7 +25,12 @@ import {
   finalizeOrderByClientAction,
   cancelOrderByClientAction,
 } from '@/app/actions/client_orders_actions'
+import type { SerializedUserReview } from '@/app/actions/review_actions'
 import { formatCurrency } from '@/lib/format_currency'
+import Star_Rating from '@/components/reviews/Star_Rating'
+import Product_Review_Modal, {
+  type ReviewModalItem,
+} from '@/components/reviews/Product_Review_Modal'
 
 const paymentLabels: Record<PaymentStatus, { label: string; style: string }> = {
   PENDING: {
@@ -129,24 +136,93 @@ function getClientLogisticsBadge(order: SerializedClientOrder): { label: string;
   }
 }
 
-interface MyOrdersClientProps {
-  orders: SerializedClientOrder[]
+function buildReviewModalItems(order: SerializedClientOrder): ReviewModalItem[] {
+  const seenProductIds = new Set<string>()
+  const result: ReviewModalItem[] = []
+  for (const item of order.items) {
+    if (!item.productId || seenProductIds.has(item.productId)) continue
+    seenProductIds.add(item.productId)
+    result.push({
+      orderItemId: item.id,
+      productId: item.productId,
+      productTitle: item.productTitle,
+      productSlug: item.productSlug,
+      productImage: item.productImage,
+      existingReview: item.existingReview,
+    })
+  }
+  return result
 }
 
-export default function My_Orders_Client({ orders }: MyOrdersClientProps) {
+interface MyOrdersClientProps {
+  orders: SerializedClientOrder[]
+  initialReviewOrderId?: string | null
+}
+
+export default function My_Orders_Client({
+  orders,
+  initialReviewOrderId = null,
+}: MyOrdersClientProps) {
   const [isPending, startTransition] = useTransition()
   const [localOrders, setLocalOrders] = useState<SerializedClientOrder[]>(orders)
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false)
   const [cancelOrderId, setCancelOrderId] = useState<string | null>(null)
   const [cancelReason, setCancelReason] = useState('')
-
-  // Inicia expandido para o pedido mais recente se existir
-  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() => {
-    if (orders.length > 0) {
-      return { [orders[0].id]: true }
-    }
-    return {}
+  const [reviewModalTarget, setReviewModalTarget] = useState<{
+    orderId: string
+    initialProductId: string | null
+  } | null>(() => {
+    if (!initialReviewOrderId) return null
+    const matched = orders.find(
+      (o) =>
+        o.id === initialReviewOrderId &&
+        o.paymentStatus === 'PAID' &&
+        o.logisticsStatus === 'DELIVERED' &&
+        o.items.some((i) => Boolean(i.productId))
+    )
+    if (!matched) return null
+    return { orderId: matched.id, initialProductId: null }
   })
+
+  // Inicia expandido para o pedido alvo do reviewOrderId ou o pedido mais recente
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {}
+    if (orders.length > 0) {
+      initial[orders[0].id] = true
+    }
+    if (initialReviewOrderId && orders.some((o) => o.id === initialReviewOrderId)) {
+      initial[initialReviewOrderId] = true
+    }
+    return initial
+  })
+
+  const handleOpenReviewModal = (orderId: string, productId: string | null = null) => {
+    setReviewModalTarget({ orderId, initialProductId: productId })
+  }
+
+  const handleCloseReviewModal = () => {
+    setReviewModalTarget(null)
+    if (typeof window !== 'undefined' && window.location.search.includes('reviewOrderId=')) {
+      const params = new URLSearchParams(window.location.search)
+      params.delete('reviewOrderId')
+      const qs = params.toString()
+      const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname
+      window.history.replaceState(window.history.state, '', nextUrl)
+    }
+  }
+
+  const handleReviewSaved = (savedReview: SerializedUserReview) => {
+    setLocalOrders((prev) =>
+      prev.map((order) => ({
+        ...order,
+        items: order.items.map((item) =>
+          item.productId === savedReview.productId
+            ? { ...item, existingReview: savedReview }
+            : item
+        ),
+      }))
+    )
+  }
 
   const toggleOrder = (orderId: string) => {
     setExpandedIds((prev) => ({
@@ -546,12 +622,17 @@ export default function My_Orders_Client({ orders }: MyOrdersClientProps) {
                   <ul className="divide-y divide-slate-800/60 bg-slate-900/40 border border-slate-800/70 rounded-xl px-4">
                     {order.items.map((item) => {
                       const lineTotal = item.priceUnit * item.quantity
+                      const canReviewItem =
+                        order.paymentStatus === 'PAID' &&
+                        order.logisticsStatus === 'DELIVERED' &&
+                        Boolean(item.productId)
+
                       return (
                         <li
                           key={item.id}
-                          className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                          className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                         >
-                          <div className="space-y-1">
+                          <div className="space-y-1 min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="font-bold text-slate-100">
                                 {item.productTitle}
@@ -577,8 +658,43 @@ export default function My_Orders_Client({ orders }: MyOrdersClientProps) {
                             </p>
                           </div>
 
-                          <div className="text-left sm:text-right font-bold text-slate-200">
-                            {formatCurrency(lineTotal)}
+                          <div className="flex flex-wrap sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
+                            <div className="font-bold text-slate-200">
+                              {formatCurrency(lineTotal)}
+                            </div>
+
+                            {canReviewItem && item.productId && (
+                              item.existingReview ? (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Star_Rating
+                                    value={item.existingReview.rating}
+                                    size="xs"
+                                    showValueLabel
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleOpenReviewModal(order.id, item.productId)
+                                    }
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 hover:border-cyan-500/40 text-[11px] font-semibold text-slate-200 hover:text-cyan-300 transition cursor-pointer"
+                                  >
+                                    <Pencil className="w-3 h-3 text-cyan-400" />
+                                    <span>Ver / Editar Avaliação</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleOpenReviewModal(order.id, item.productId)
+                                  }
+                                  className="btn-soft inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-[11px] font-bold text-cyan-300 transition cursor-pointer"
+                                >
+                                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                                  <span>Avaliar Produto</span>
+                                </button>
+                              )
+                            )}
                           </div>
                         </li>
                       )
@@ -701,6 +817,29 @@ export default function My_Orders_Client({ orders }: MyOrdersClientProps) {
           </div>
         </div>
       )}
+      {/* Modal de Avaliação / Edição de Produto */}
+      {(() => {
+        if (!reviewModalTarget) return null
+        const targetOrder = localOrders.find((o) => o.id === reviewModalTarget.orderId)
+        if (!targetOrder) return null
+        const modalItems = buildReviewModalItems(targetOrder)
+        if (modalItems.length === 0) return null
+
+        return (
+          <Product_Review_Modal
+            key={`${targetOrder.id}-${reviewModalTarget.initialProductId ?? 'all'}`}
+            isOpen
+            onClose={handleCloseReviewModal}
+            orderId={targetOrder.id}
+            shortId={targetOrder.id.slice(0, 8).toUpperCase()}
+            deliveredAt={targetOrder.deliveredAt}
+            items={modalItems}
+            initialStep="review"
+            initialProductId={reviewModalTarget.initialProductId}
+            onReviewSaved={handleReviewSaved}
+          />
+        )
+      })()}
     </div>
   )
 }

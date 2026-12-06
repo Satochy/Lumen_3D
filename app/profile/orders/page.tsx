@@ -10,7 +10,7 @@ import { getClientOrdersAction } from '@/app/actions/client_orders_actions'
 export default async function UserOrdersPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ status?: string; orderId?: string }>
+  searchParams?: Promise<{ status?: string; orderId?: string; reviewOrderId?: string }>
 }) {
   const [user, resolvedSearchParams] = await Promise.all([
     getCurrentUser(),
@@ -18,7 +18,10 @@ export default async function UserOrdersPage({
   ])
 
   if (!user) {
-    redirect('/login')
+    const redirectTarget = resolvedSearchParams?.reviewOrderId
+      ? `/profile/orders?reviewOrderId=${encodeURIComponent(resolvedSearchParams.reviewOrderId)}`
+      : '/profile/orders'
+    redirect(`/login?redirect=${encodeURIComponent(redirectTarget)}`)
   }
 
   // Se o usuário acabou de ser redirecionado após pagamento de um pedido específico, sincroniza apenas esse pedido
@@ -40,7 +43,7 @@ export default async function UserOrdersPage({
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Meus Pedidos</h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Acompanhe o status de pagamento, produção e entrega das suas encomendas.
+              Acompanhe o status de pagamento, produção, entrega e avaliações das suas encomendas.
             </p>
           </div>
           <Link
@@ -52,7 +55,10 @@ export default async function UserOrdersPage({
           </Link>
         </div>
 
-        <My_Orders_Client orders={orders} />
+        <My_Orders_Client
+          orders={orders}
+          initialReviewOrderId={resolvedSearchParams?.reviewOrderId ?? null}
+        />
       </main>
 
       <Footer />

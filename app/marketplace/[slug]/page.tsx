@@ -1,11 +1,14 @@
 import Image from 'next/image'
+import { MessageSquare } from 'lucide-react'
 import { Header, Footer, Header_Shop_Actions } from '@/components/layout'
 import { prisma } from '@/lib/prisma'
 import { notFound } from 'next/navigation'
 import { AddToCartButton } from '@/components/cart/Add_To_Cart_Button'
 import Wishlist_Button from '@/components/wishlist/Wishlist_Button'
+import Star_Rating from '@/components/reviews/Star_Rating'
 import { serializeProduct, type PublicProduct } from '@/lib/product_helpers'
 import { formatCurrency } from '@/lib/format_currency'
+import { getProductReviews } from '@/lib/reviews/review_service'
 import { getCurrentUser } from '@/lib/auth'
 
 interface ProductDetailPageProps {
@@ -36,6 +39,8 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
   if (!product) {
     notFound()
   }
+
+  const productReviews = await getProductReviews(product.id)
 
   const mainImage = product.images?.[0] || '/placeholder.png'
   const isMadeToOrder = Boolean(product.isMadeToOrder)
@@ -106,6 +111,26 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
                 {product.title}
               </h1>
 
+              {productReviews.totalCount > 0 && (
+                <a
+                  href="#avaliacoes-produto"
+                  className="mt-3 inline-flex items-center gap-2 text-xs text-slate-300 hover:text-cyan-300 transition"
+                >
+                  <Star_Rating
+                    value={productReviews.averageRating}
+                    size="sm"
+                    showValueLabel
+                  />
+                  <span className="text-slate-400">
+                    ({productReviews.totalCount}{' '}
+                    {productReviews.totalCount === 1
+                      ? 'avaliação verificada'
+                      : 'avaliações verificadas'}
+                    )
+                  </span>
+                </a>
+              )}
+
               <div className="mt-4">
                 <span className="text-xs text-slate-500 uppercase font-medium block">Preço</span>
                 <span className="text-3xl font-black text-cyan-400">
@@ -149,6 +174,87 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
             </div>
           </div>
         </div>
+
+        {/* Seção de Avaliações de Clientes */}
+        <section
+          id="avaliacoes-produto"
+          className="mt-14 pt-10 border-t border-slate-800/80 space-y-6 scroll-mt-24"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-400 block mb-1">
+                Opiniões Reais
+              </span>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                Avaliações de Clientes
+              </h2>
+            </div>
+
+            {productReviews.totalCount > 0 && (
+              <div className="inline-flex items-center gap-3 px-4 py-2 rounded-xl bg-[#0a0e1a] border border-slate-800/80 w-fit">
+                <Star_Rating
+                  value={productReviews.averageRating}
+                  size="sm"
+                  showValueLabel
+                />
+                <span className="text-xs text-slate-400">
+                  {productReviews.totalCount}{' '}
+                  {productReviews.totalCount === 1 ? 'avaliação' : 'avaliações'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {productReviews.reviews.length === 0 ? (
+            <div className="bg-[#0a0e1a] border border-slate-800/80 rounded-2xl p-8 sm:p-10 text-center space-y-2.5">
+              <div className="w-11 h-11 mx-auto rounded-xl bg-cyan-950/40 border border-cyan-900/50 text-cyan-400 flex items-center justify-center">
+                <MessageSquare className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-bold text-slate-200">
+                Ainda não há avaliações para esta peça
+              </p>
+              <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+                Assim que você receber seu pedido, poderá avaliar a qualidade da impressão e compartilhar sua experiência diretamente em Meus Pedidos.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {productReviews.reviews.map((review) => {
+                const reviewDate = new Date(review.createdAt).toLocaleDateString('pt-BR', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                })
+                return (
+                  <article
+                    key={review.id}
+                    className="bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/35 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors"
+                  >
+                    <div className="space-y-3">
+                      <Star_Rating value={review.rating} size="sm" showValueLabel />
+
+                      <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                        &ldquo;{review.comment}&rdquo;
+                      </p>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-800/70 flex items-center justify-between gap-2 text-[11px]">
+                      <div className="min-w-0">
+                        <span className="font-bold text-white block truncate">
+                          {review.authorName}
+                        </span>
+                        <span className="text-cyan-400/90 font-mono block truncate">
+                          {review.authorLocation}
+                        </span>
+                      </div>
+                      <span className="text-slate-500 shrink-0">{reviewDate}</span>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </section>
       </main>
 
       <Footer />

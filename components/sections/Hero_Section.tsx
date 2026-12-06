@@ -3,7 +3,7 @@ import { Sparkles, Printer, Disc, ArrowUpRight } from 'lucide-react'
 
 export default function Hero_Section() {
   return (
-    <section id="hero" data-reveal className="py-12 md:py-20 relative overflow-hidden">
+    <section id="hero" data-reveal className="py-12 md:py-12 relative overflow-hidden">
       <div className="absolute top-0 right-1/4 w-96 h-96 bg-cyan-500/10 blur-[120px] pointer-events-none rounded-full" />
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6">
@@ -21,13 +21,13 @@ export default function Hero_Section() {
                   <span>Impressão 3D & Prototipagem</span>
                 </div>
                 <h1 className="text-3xl max-[424px]:text-[length:clamp(1.35rem,calc((100vw_-_114px)/10.6),1.875rem)] max-[380px]:text-[length:clamp(1.2rem,calc((100vw_-_98px)/10.6),1.875rem)] md:text-5xl font-extrabold text-white tracking-tight leading-tight">
-                  Transformamos suas ideias <br className="hidden sm:block" />
+                  Transformando suas ideias <br className="hidden sm:block" />
                   <span className="text-cyan-400 hover-stroke-group inline-block cursor-default">
                     do <span className="hover-stroke-target">digital</span> ao <span className="hover-stroke-target">real</span>.
                   </span>
                 </h1>
                 <p className="text-slate-400 text-sm md:text-base mt-3 leading-relaxed">
-                  Peças decorativas exclusivas, colecionáveis de alta precisão e protótipos sob medida impressos com máxima resolução e acabamento refinado.
+                  Tire suas ideias do papel e transforme-as em realidade com nossas soluções de impressão 3D. Explore nosso catálogo ou solicite um orçamento personalizado para dar vida aos seus projetos.
                 </p>
               </div>
 
@@ -38,7 +38,7 @@ export default function Hero_Section() {
                 </div>
                 <div className="p-3 bg-cyan-950/30 border border-cyan-900/40 rounded-xl flex items-center gap-2.5 hover-box-sway cursor-default">
                   <Disc className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>Filamentos Premium (PLA/PETG)</span>
+                  <span>Filamentos de alta qualidade</span>
                 </div>
               </div>
 

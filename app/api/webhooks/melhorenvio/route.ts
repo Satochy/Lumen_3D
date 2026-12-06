@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { createHmac, timingSafeEqual } from 'crypto'
 import { prisma } from '@/lib/prisma'
+import { sendOrderReviewRequestEmail } from '@/lib/email/review_email'
 
 interface MelhorEnvioWebhookEvent {
   id?: string
@@ -194,6 +195,7 @@ export async function POST(request: NextRequest) {
               : deliveredNote,
           },
         })
+        await sendOrderReviewRequestEmail(order.id)
         shouldRevalidate = true
       } else if (normalizedStatus === 'canceled' || normalizedStatus === 'cancelled') {
         const canceledNote = `[ALERTA Webhook Melhor Envio (${timestamp}): Etiqueta ${externalId} foi CANCELADA no Melhor Envio. Status financeiro mantido.]`

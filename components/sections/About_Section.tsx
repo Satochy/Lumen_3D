@@ -3,7 +3,7 @@ import { siteConfig } from '@/lib/config'
 
 export default function About_Section() {
   return (
-    <section data-reveal id="sobre" className="py-20 bg-[#050811]">
+    <section data-reveal id="sobre" className="py-20 md:py-4 bg-[#050811]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="grid lg:grid-cols-12 gap-12 items-center">
           

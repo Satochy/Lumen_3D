@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import {
   ArrowRight,
   ArrowUpDown,
@@ -17,7 +18,6 @@ import {
   SearchX,
   ShieldCheck,
   Sparkles,
-  Star,
   Truck,
   X,
 } from 'lucide-react'
@@ -29,6 +29,8 @@ import {
   type MarketplaceCategory,
 } from '@/lib/marketplace_categories'
 import { siteConfig, whatsappLink } from '@/lib/config'
+import { MOCK_REVIEWS, type PublicReviewItem } from '@/lib/reviews/review_service'
+import Star_Rating from '@/components/reviews/Star_Rating'
 import Marketplace_Banner_Slot from './Marketplace_Banner_Slot'
 import Marketplace_Search_Bar from './Marketplace_Search_Bar'
 import Product_Card from './Product_Card'
@@ -45,32 +47,8 @@ export type MarketplaceProduct = PublicProduct & {
 interface MarketplaceClientProps {
   products: MarketplaceProduct[]
   categories: MarketplaceCategory[]
+  reviews?: PublicReviewItem[]
 }
-
-/** Depoimentos reais consolidados em `components/sections/Feedbacks_Section.tsx`. */
-const REAL_TESTIMONIALS = [
-  {
-    id: 'daniel-felipe',
-    name: 'Daniel Felipe',
-    meta: 'Itapetininga - SP',
-    quote:
-      'Pedi a impressão de um boneco do Goku ssj4 cheio de detalhes complexos e o resultado superou demais minhas expectativas! O acabamento é impecável e veio super bem embalado.',
-  },
-  {
-    id: 'maria-clara',
-    name: 'Maria Clara',
-    meta: 'Cliente Verificado',
-    quote:
-      'Precisava de um protótipo sob medida para um projeto do TCC da faculdade de ADS. Atendimento rápido pelo WhatsApp e entrega grátis no mesmo dia na região!',
-  },
-  {
-    id: 'miguel-segato',
-    name: 'Miguel Segato',
-    meta: 'Sorocaba',
-    quote:
-      'Os vasos decorativos e suportes gamer que encomendei deram outra cara pro meu setup. A qualidade do filamento é top de linha. Recomendo de olhos fechados!',
-  },
-] as const
 
 const TRUST_PILLARS = [
   {
@@ -120,7 +98,12 @@ function normalizeSearchText(text: string | null | undefined): string {
     .toLowerCase()
 }
 
-export default function Marketplace_Client({ products, categories }: MarketplaceClientProps) {
+export default function Marketplace_Client({
+  products,
+  categories,
+  reviews = MOCK_REVIEWS,
+}: MarketplaceClientProps) {
+  const publicReviews = reviews.length > 0 ? reviews : MOCK_REVIEWS
   const {
     query,
     selectedCategory,
@@ -848,7 +831,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
           </div>
         </section>
 
-        {/* 5. Seção de Prova Social ("Avaliado por Quem Já Imprimiu Conosco") */}
+        {/* Seção de Prova Social */}
         <section aria-label="Depoimentos de clientes" data-reveal className="space-y-6 pt-2">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
@@ -859,7 +842,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                 Avaliado por Quem Já Imprimiu Conosco
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-                Acabamento refinado, precisão dimensional e entrega ágil reconhecidos na prática.
+                Depoimentos reais de clientes que adquiriram nossos produtos.
               </p>
             </div>
 
@@ -872,8 +855,8 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                   } else {
                     setHighlightedFeedbackIndex((prev) =>
                       prev === null
-                        ? REAL_TESTIMONIALS.length - 1
-                        : (prev - 1 + REAL_TESTIMONIALS.length) % REAL_TESTIMONIALS.length
+                        ? publicReviews.length - 1
+                        : (prev - 1 + publicReviews.length) % publicReviews.length
                     )
                   }
                 }}
@@ -889,7 +872,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                     scrollTrackBy(feedbacksTrackRef.current, 'right')
                   } else {
                     setHighlightedFeedbackIndex((prev) =>
-                      prev === null ? 0 : (prev + 1) % REAL_TESTIMONIALS.length
+                      prev === null ? 0 : (prev + 1) % publicReviews.length
                     )
                   }
                 }}
@@ -905,7 +888,7 @@ export default function Marketplace_Client({ products, categories }: Marketplace
             ref={feedbacksTrackRef}
             className="flex md:grid md:grid-cols-3 gap-5 overflow-x-auto md:overflow-visible snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-1"
           >
-            {REAL_TESTIMONIALS.map((item, idx) => {
+            {publicReviews.map((item, idx) => {
               const isHighlighted = highlightedFeedbackIndex === idx
               return (
                 <div
@@ -917,23 +900,36 @@ export default function Marketplace_Client({ products, categories }: Marketplace
                   }`}
                 >
                   <div className="space-y-3">
-                    <div
-                      className="flex items-center gap-1 text-amber-400"
-                      aria-label="Avaliação 5 de 5 estrelas"
-                    >
-                      {Array.from({ length: 5 }).map((_, starIdx) => (
-                        <Star key={starIdx} className="w-4 h-4 fill-amber-400 stroke-none" />
-                      ))}
-                    </div>
+                    <Star_Rating value={item.rating} size="sm" />
                     <p className="text-xs sm:text-[13px] text-slate-300 leading-relaxed italic">
-                      &ldquo;{item.quote}&rdquo;
+                      &ldquo;{item.comment}&rdquo;
                     </p>
+                    {item.productTitle && (
+                      <div className="pt-0.5">
+                        {item.productSlug ? (
+                          <Link
+                            href={`/marketplace/${item.productSlug}`}
+                            className="text-[11px] font-semibold text-cyan-400/90 hover:text-cyan-300 transition line-clamp-1"
+                          >
+                            Produto: {item.productTitle}
+                          </Link>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-slate-400 line-clamp-1 block">
+                            Produto: {item.productTitle}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  <div className="pt-4 border-t border-cyan-950/70 flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-white block">{item.name}</span>
-                      <span className="text-[11px] text-cyan-400 font-mono">{item.meta}</span>
+                  <div className="pt-4 border-t border-cyan-950/70 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-white block truncate">
+                        {item.authorName}
+                      </span>
+                      <span className="text-[11px] text-cyan-400 font-mono block truncate">
+                        {item.authorLocation}
+                      </span>
                     </div>
                     <Quote
                       className={`w-6 h-6 transition-colors duration-300 shrink-0 ${

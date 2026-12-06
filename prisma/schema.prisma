@@ -125,6 +125,7 @@ model User {
   addresses      Address[]
   paymentMethods PaymentMethod[]
   wishlistItems  WishlistItem[]
+  reviews        ProductReview[]
 
   @@map("users")
 }
@@ -186,6 +187,7 @@ model Product {
   stockReservations StockReservation[]
   stockMovements    StockMovement[]
   wishlistItems     WishlistItem[]
+  reviews           ProductReview[]
 
   @@map("products")
 }
@@ -244,6 +246,8 @@ model Order {
   cancelledAt             DateTime?
   shippedAt               DateTime?
   deliveredAt             DateTime?
+  reviewEmailSentAt       DateTime?
+  reviewPromptDismissedAt DateTime?
   hasOpenOccurrence       Boolean         @default(false)
   createdAt               DateTime        @default(now())
   updatedAt               DateTime        @updatedAt
@@ -253,6 +257,7 @@ model Order {
   paymentAttempts   PaymentAttempt[]
   paymentRefunds    PaymentRefund[]
   occurrences       OrderOccurrence[]
+  reviews           ProductReview[]
 
   @@map("orders")
 }
@@ -276,6 +281,7 @@ model OrderItem {
   productionStatus          OrderItemProductionStatus @default(QUEUED)
 
   stockReservation StockReservation?
+  reviews          ProductReview[]
 
   @@map("order_items")
 }
@@ -444,4 +450,26 @@ model WishlistItem {
   @@unique([userId, productId])
   @@index([userId, createdAt])
   @@map("wishlist_items")
+}
+
+model ProductReview {
+  id          String     @id @default(uuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderId     String
+  order       Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItemId String?
+  orderItem   OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  rating      Decimal    @db.Decimal(2, 1)
+  comment     String     @db.Text
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@unique([userId, productId])
+  @@index([productId, createdAt])
+  @@index([orderId])
+  @@index([createdAt])
+  @@map("product_reviews")
 }

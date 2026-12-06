@@ -1,4 +1,3 @@
-import { Layers, ShieldCheck, Truck } from 'lucide-react'
 import { Header, Footer, Header_Shop_Actions } from '@/components/layout'
 import { prisma } from '@/lib/prisma'
 import Marketplace_Filter_Provider from '@/components/marketplace/Marketplace_Filter_Context'
@@ -8,12 +7,13 @@ import Marketplace_Client, {
 } from '@/components/marketplace/Marketplace_Client'
 import { activeProducts, serializeProduct } from '@/lib/product_helpers'
 import { extractMarketplaceCategories } from '@/lib/marketplace_categories'
+import { getPublicReviews } from '@/lib/reviews/review_service'
 import { getCurrentUser } from '@/lib/auth'
 
 export const revalidate = 60
 
 export default async function MarketplacePage() {
-  const [user, rows, salesRows] = await Promise.all([
+  const [user, rows, salesRows, reviews] = await Promise.all([
     getCurrentUser(),
     prisma.product
       .findMany({
@@ -56,6 +56,7 @@ export default async function MarketplacePage() {
         console.warn('Erro ao carregar contagem de vendas do catálogo:', error)
         return []
       }),
+    getPublicReviews(6),
   ])
 
   const salesByProductId = new Map<string, number>()
@@ -86,7 +87,7 @@ export default async function MarketplacePage() {
         </Header>
 
         {/* Sub-barra, Hero, Categorias, Destaques, Banners, Prova Social, CTA, Confiança e Catálogo */}
-        <Marketplace_Client products={products} categories={categories} />
+        <Marketplace_Client products={products} categories={categories} reviews={reviews} />
 
         {/* Footer Oficial */}
         <Footer />
