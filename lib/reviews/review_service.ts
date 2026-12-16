@@ -115,8 +115,9 @@ export async function getPublicReviews(limit = 6): Promise<PublicReviewItem[]> {
 
   const rows: PublicReviewRow[] = await prisma.productReview
     .findMany({
+      where: { isHidden: false },
       take: safeLimit,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
       include: publicReviewInclude,
     })
     .catch((error: unknown): PublicReviewRow[] => {
@@ -155,8 +156,8 @@ export async function getProductReviews(productId: string): Promise<{
 }> {
   const rows: PublicReviewRow[] = await prisma.productReview
     .findMany({
-      where: { productId },
-      orderBy: { createdAt: 'desc' },
+      where: { productId, isHidden: false },
+      orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
       include: publicReviewInclude,
     })
     .catch((error: unknown): PublicReviewRow[] => {

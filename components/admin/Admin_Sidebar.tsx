@@ -15,6 +15,7 @@ import {
   UserCheck,
   AlertTriangle,
   Sparkles,
+  Star,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react'
@@ -73,6 +74,11 @@ export default function Admin_Sidebar({ adminUser, counts }: AdminSidebarProps) 
       href: '/admin/products',
       label: 'Gerenciar Produtos',
       icon: Boxes,
+    },
+    {
+      href: '/admin/reviews',
+      label: 'Avaliações',
+      icon: Star,
     },
     {
       href: '/admin/filaments',

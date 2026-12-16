@@ -13,9 +13,11 @@ import {
   PlusCircle,
   ShoppingBag,
   ShieldAlert,
+  Star,
 } from 'lucide-react'
 import Dashboard_Action_Shortcuts from '@/components/admin/Dashboard_Action_Shortcuts'
 import Admin_Orders_Table from '@/components/admin/Admin_Orders_Table'
+import Star_Rating from '@/components/reviews/Star_Rating'
 import type { PresentableOrderInput } from '@/lib/order_presenter'
 
 export default async function AdminDashboardPage() {
@@ -36,6 +38,8 @@ export default async function AdminDashboardPage() {
     paidOrdersAmount,
     recentOrders,
     lowStockProducts,
+    allReviewsMeta,
+    deliveredOrdersForReviews,
   ] = await Promise.all([
     prisma.product.count({ where: { archivedAt: null } }),
     prisma.product.count({ where: { isMadeToOrder: true, archivedAt: null } }),
@@ -99,11 +103,99 @@ export default async function AdminDashboardPage() {
         reservedStock: true,
       },
     }),
+    prisma.productReview.findMany({
+      select: {
+        userId: true,
+        productId: true,
+        rating: true,
+        isHidden: true,
+      },
+    }),
+    prisma.order.findMany({
+      where: {
+        paymentStatus: 'PAID',
+        logisticsStatus: 'DELIVERED',
+        items: {
+          some: {
+            productId: { not: null },
+          },
+        },
+      },
+      select: {
+        id: true,
+        userId: true,
+        items: {
+          select: {
+            productId: true,
+          },
+        },
+        reviews: {
+          select: {
+            productId: true,
+          },
+        },
+      },
+    }),
   ])
 
   const totalRevenue = paidOrdersAmount._sum.totalAmount
     ? Number(paidOrdersAmount._sum.totalAmount)
     : 0
+
+  // Métricas de Reputação & Avaliações (mesmas regras de /admin/reviews)
+  const visibleReviews = allReviewsMeta.filter((r) => !r.isHidden)
+  const visibleRealCount = visibleReviews.length
+  const averageRating =
+    visibleRealCount > 0
+      ? Math.round(
+          (visibleReviews.reduce((acc, r) => acc + Number(r.rating), 0) / visibleRealCount) * 10
+        ) / 10
+      : 0
+  const attentionCount = allReviewsMeta.filter((r) => Number(r.rating) <= 3).length
+  const ratingBands: Array<{ band: 5 | 4 | 3 | 2 | 1; count: number; pct: number }> = (
+    [5, 4, 3, 2, 1] as const
+  ).map((band) => {
+    const count = visibleReviews.filter((r) => {
+      const val = Number(r.rating)
+      if (band === 5) return val >= 4.5
+      if (band === 4) return val >= 3.5 && val < 4.5
+      if (band === 3) return val >= 2.5 && val < 3.5
+      if (band === 2) return val >= 1.5 && val < 2.5
+      return val < 1.5
+    }).length
+    return {
+      band,
+      count,
+      pct: visibleRealCount > 0 ? Math.round((count / visibleRealCount) * 100) : 0,
+    }
+  })
+
+  const reviewedByUserAndProduct = new Set(
+    allReviewsMeta.map((r) => `${r.userId}:${r.productId}`)
+  )
+  const pendingOrdersCount = deliveredOrdersForReviews.reduce((count, order) => {
+    const reviewedInOrder = new Set(order.reviews.map((r) => r.productId))
+    const seenProductIds = new Set<string>()
+    let hasPendingItem = false
+
+    for (const item of order.items) {
+      if (!item.productId) continue
+      if (seenProductIds.has(item.productId)) continue
+      seenProductIds.add(item.productId)
+
+      const alreadyReviewedInOrder = reviewedInOrder.has(item.productId)
+      const alreadyReviewedByUser = Boolean(
+        order.userId && reviewedByUserAndProduct.has(`${order.userId}:${item.productId}`)
+      )
+
+      if (!alreadyReviewedInOrder && !alreadyReviewedByUser) {
+        hasPendingItem = true
+        break
+      }
+    }
+
+    return hasPendingItem ? count + 1 : count
+  }, 0)
 
   const serializedRecentOrders: PresentableOrderInput[] = recentOrders.map((order) => ({
     id: order.id,
@@ -274,7 +366,7 @@ export default async function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* Segunda Linha: Insumos, Alertas de Estoque e Ações Rápidas */}
+      {/* Segunda Linha: Catálogo, Insumos + Reputação e Ações Rápidas */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Card Catálogo & Disponibilidade */}
         <div className="bg-[#080d1e]/80 border border-slate-800/80 rounded-2xl p-6 space-y-5 shadow-lg shadow-black/40 backdrop-blur-md">
@@ -375,7 +467,8 @@ export default async function AdminDashboardPage() {
 
           <Link
             href="/admin/filaments?action=new"
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-200 transition-colors shadow-sm">
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-200 transition-colors shadow-sm"
+          >
             <PlusCircle className="w-3.5 h-3.5 text-amber-400" />
             <span>Cadastrar Filamento</span>
           </Link>
@@ -424,6 +517,136 @@ export default async function AdminDashboardPage() {
           emptyTitle="Nenhuma venda registrada até o momento."
           emptySubtitle=""
         />
+      </div>
+
+      {/* Painel Termômetro de Reputação & Avaliações */}
+      <div className="bg-[#080d1e]/80 border border-slate-800/80 rounded-2xl p-6 space-y-5 shadow-lg shadow-black/40 backdrop-blur-md">
+        <div className="flex items-center justify-between border-b border-slate-800/80 pb-3.5">
+          <div>
+            <h2 className="text-base font-bold text-slate-100 flex items-center gap-2">
+              <Star className="w-4 h-4 text-amber-400" />
+              <span>Reputação &amp; Avaliações</span>
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Termômetro real da vitrine e acompanhamento de pós-venda
+            </p>
+          </div>
+          <Link
+            href="/admin/reviews"
+            className="text-xs font-bold text-cyan-400 hover:text-cyan-300 flex items-center gap-1 transition-colors"
+          >
+            <span>Gerenciar avaliações</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          {/* Coluna 1: Nota Geral em Destaque */}
+          <div className="lg:col-span-3 flex flex-col items-center justify-center p-5 rounded-xl bg-slate-900/60 border border-slate-800/70 text-center">
+            {visibleRealCount > 0 ? (
+              <>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-4xl font-black text-amber-400 font-mono leading-none tracking-tight">
+                    {averageRating.toFixed(1).replace('.', ',')}
+                  </span>
+                  <span className="text-sm font-bold text-slate-500 font-mono">/5</span>
+                </div>
+                <div className="mt-2.5">
+                  <Star_Rating value={averageRating} size="sm" />
+                </div>
+                <p className="text-xs text-slate-400 mt-2">
+                  {visibleRealCount}{' '}
+                  {visibleRealCount === 1 ? 'avaliação visível' : 'avaliações visíveis'}
+                </p>
+              </>
+            ) : (
+              <>
+                <span className="text-4xl font-black text-slate-500 font-mono leading-none">—</span>
+                <p className="text-xs text-slate-400 mt-2.5">Nenhuma avaliação real ainda</p>
+              </>
+            )}
+          </div>
+
+          {/* Coluna 2: Distribuição Visual das Estrelas (5★ → 1★) */}
+          <div className="lg:col-span-5 space-y-2.5">
+            {ratingBands.map(({ band, count, pct }) => (
+              <div key={band} className="flex items-center gap-3 text-xs">
+                <span className="w-8 font-mono font-bold text-slate-300 flex items-center gap-1 shrink-0">
+                  {band}
+                  <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                </span>
+                <div className="flex-1 h-2 rounded-full bg-slate-900 border border-slate-800/80 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-amber-500 to-amber-300 transition-all"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <span className="w-7 text-right font-mono text-slate-400 tabular-nums shrink-0">
+                  {count}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {/* Coluna 3: Status da Vitrine + Ações Contextuais */}
+          <div className="lg:col-span-4 space-y-2.5">
+            {visibleRealCount < 3 ? (
+              <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/70 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-300 font-medium">Vitrine real (mocks ativos)</span>
+                  <span className="font-mono font-bold text-amber-400">{visibleRealCount}/3</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5" aria-hidden="true">
+                  {[0, 1, 2].map((slot) => (
+                    <span
+                      key={slot}
+                      className={`h-1.5 rounded-full ${
+                        slot < visibleRealCount ? 'bg-amber-400' : 'bg-slate-800'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs font-medium text-emerald-400">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Vitrine 100% alimentada por clientes reais</span>
+              </div>
+            )}
+
+            {attentionCount > 0 && (
+              <Link
+                href="/admin/reviews?filter=attention"
+                className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/30 text-xs font-semibold text-rose-400 hover:text-rose-300 transition-all group"
+              >
+                <span>
+                  {attentionCount} {attentionCount === 1 ? 'requer atenção' : 'requerem atenção'}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              </Link>
+            )}
+
+            {pendingOrdersCount > 0 && (
+              <Link
+                href="/admin/reviews?tab=pending"
+                className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900/50 hover:bg-slate-800/80 border border-slate-800/80 hover:border-cyan-900 text-xs font-semibold text-cyan-400 hover:text-cyan-300 transition-all group"
+              >
+                <span>{pendingOrdersCount} aguardando avaliação</span>
+                <ArrowRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              </Link>
+            )}
+
+            {attentionCount === 0 && pendingOrdersCount === 0 && (
+              <Link
+                href="/admin/reviews"
+                className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900/50 hover:bg-slate-800/80 border border-slate-800/80 hover:border-cyan-900 text-xs font-medium text-slate-300 hover:text-cyan-400 transition-all group"
+              >
+                <span>Abrir painel de avaliações</span>
+                <ArrowRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              </Link>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   )

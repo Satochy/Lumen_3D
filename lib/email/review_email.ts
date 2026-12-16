@@ -112,16 +112,26 @@ function buildReviewEmailHtml(params: {
 </html>`
 }
 
-/**
- * Dispara e-mail de convite para avaliação quando um pedido pago passa para DELIVERED.
- * Garante idempotência atômica no banco via `reviewEmailSentAt` e nunca lança exceção
- * para não quebrar a transição de entrega.
- */
-export async function sendOrderReviewRequestEmail(orderId: string): Promise<{
+export interface SendReviewEmailResult {
   sent: boolean
+  mode: 'resend' | 'dev_log' | 'skipped'
   skipped?: boolean
   reason?: string
-}> {
+}
+
+/**
+ * Dispara e-mail de convite para avaliação quando um pedido pago passa para DELIVERED.
+ * Garante idempotência atômica no banco via `reviewEmailSentAt` no fluxo padrão.
+ * Quando `options.forceResend === true` (chamado pelo Admin), permite reenvio
+ * atualizando `reviewEmailSentAt` e incrementando `reviewEmailResendCount`.
+ * Nunca lança exceção para não quebrar a transição de entrega.
+ */
+export async function sendOrderReviewRequestEmail(
+  orderId: string,
+  options?: { forceResend?: boolean }
+): Promise<SendReviewEmailResult> {
+  const forceResend = Boolean(options?.forceResend)
+
   try {
     const order = await prisma.order.findUnique({
       where: { id: orderId },
@@ -143,42 +153,63 @@ export async function sendOrderReviewRequestEmail(orderId: string): Promise<{
     })
 
     if (!order) {
-      return { sent: false, skipped: true, reason: 'order_not_found' }
+      return { sent: false, mode: 'skipped', skipped: true, reason: 'order_not_found' }
     }
 
     if (order.logisticsStatus !== 'DELIVERED' || order.paymentStatus !== 'PAID') {
-      return { sent: false, skipped: true, reason: 'not_eligible_status' }
+      return { sent: false, mode: 'skipped', skipped: true, reason: 'not_eligible_status' }
     }
 
-    if (order.reviewEmailSentAt) {
-      return { sent: false, skipped: true, reason: 'already_sent' }
+    if (!forceResend && order.reviewEmailSentAt) {
+      return { sent: false, mode: 'skipped', skipped: true, reason: 'already_sent' }
     }
 
     const recipientEmail = resolveRecipientEmail(order)
     if (!recipientEmail) {
-      return { sent: false, skipped: true, reason: 'missing_email' }
+      return { sent: false, mode: 'skipped', skipped: true, reason: 'missing_email' }
     }
 
     const catalogItems = order.items.filter((item) => Boolean(item.productId))
     if (catalogItems.length === 0) {
-      return { sent: false, skipped: true, reason: 'no_catalog_items' }
+      return { sent: false, mode: 'skipped', skipped: true, reason: 'no_catalog_items' }
     }
 
-    // Trava idempotente atômica: garante envio no máximo 1 vez por pedido
-    const claim = await prisma.order.updateMany({
-      where: {
-        id: orderId,
-        paymentStatus: 'PAID',
-        logisticsStatus: 'DELIVERED',
-        reviewEmailSentAt: null,
-      },
-      data: {
-        reviewEmailSentAt: new Date(),
-      },
-    })
+    const previousSentAt = order.reviewEmailSentAt
+    const previousResendCount = order.reviewEmailResendCount
 
-    if (claim.count === 0) {
-      return { sent: false, skipped: true, reason: 'claimed_concurrently' }
+    if (forceResend) {
+      const updated = await prisma.order.updateMany({
+        where: {
+          id: orderId,
+          paymentStatus: 'PAID',
+          logisticsStatus: 'DELIVERED',
+        },
+        data: {
+          reviewEmailSentAt: new Date(),
+          reviewEmailResendCount: { increment: 1 },
+        },
+      })
+
+      if (updated.count === 0) {
+        return { sent: false, mode: 'skipped', skipped: true, reason: 'not_eligible_status' }
+      }
+    } else {
+      // Trava idempotente atômica: garante envio no máximo 1 vez por pedido
+      const claim = await prisma.order.updateMany({
+        where: {
+          id: orderId,
+          paymentStatus: 'PAID',
+          logisticsStatus: 'DELIVERED',
+          reviewEmailSentAt: null,
+        },
+        data: {
+          reviewEmailSentAt: new Date(),
+        },
+      })
+
+      if (claim.count === 0) {
+        return { sent: false, mode: 'skipped', skipped: true, reason: 'claimed_concurrently' }
+      }
     }
 
     const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
@@ -192,9 +223,13 @@ export async function sendOrderReviewRequestEmail(orderId: string): Promise<{
     const resendApiKey = process.env.RESEND_API_KEY?.trim()
     if (!resendApiKey) {
       console.info(
-        `[Review Email - Modo Local] Destinatário: ${recipientEmail} | Assunto: "${subject}" | Link: ${reviewUrl}`
+        `[Review Email - Modo Local${forceResend ? ' (Reenvio Admin)' : ''}] Destinatário: ${recipientEmail} | Assunto: "${subject}" | Link: ${reviewUrl}`
       )
-      return { sent: true, reason: 'logged_locally_without_resend_key' }
+      return {
+        sent: true,
+        mode: 'dev_log',
+        reason: 'logged_locally_without_resend_key',
+      }
     }
 
     const fromAddress =
@@ -226,25 +261,30 @@ export async function sendOrderReviewRequestEmail(orderId: string): Promise<{
         throw new Error(`Resend HTTP ${response.status}: ${bodyText}`)
       }
 
-      return { sent: true }
+      return { sent: true, mode: 'resend' }
     } catch (sendError) {
       console.error(
         `[Review Email] Falha no envio via Resend para pedido ${orderId}:`,
         sendError
       )
-      // Desfaz trava para permitir nova tentativa futura sem quebrar o fluxo de entrega
+      // Desfaz trava/incremento para permitir nova tentativa futura sem quebrar o fluxo
       await prisma.order
         .update({
           where: { id: orderId },
-          data: { reviewEmailSentAt: null },
+          data: forceResend
+            ? {
+                reviewEmailSentAt: previousSentAt,
+                reviewEmailResendCount: previousResendCount,
+              }
+            : { reviewEmailSentAt: null },
         })
         .catch((rollbackErr) => {
-          console.error('[Review Email] Falha ao reverter reviewEmailSentAt:', rollbackErr)
+          console.error('[Review Email] Falha ao reverter campos de e-mail de avaliação:', rollbackErr)
         })
-      return { sent: false, reason: 'provider_error' }
+      return { sent: false, mode: 'skipped', reason: 'provider_error' }
     }
   } catch (error) {
     console.error(`[Review Email] Erro inesperado ao processar pedido ${orderId}:`, error)
-    return { sent: false, reason: 'unexpected_error' }
+    return { sent: false, mode: 'skipped', reason: 'unexpected_error' }
   }
 }

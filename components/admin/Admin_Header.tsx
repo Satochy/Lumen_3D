@@ -35,6 +35,11 @@ const routeTitles: Record<string, { title: string; subtitle: string; category: s
     title: 'Gerenciar Produtos',
     subtitle: 'Gestão de modelos de pronta entrega e sob encomenda',
   },
+  '/admin/reviews': {
+    category: 'Pós-venda & Qualidade',
+    title: 'Gestão de Avaliações',
+    subtitle: 'Curadoria de vitrine, contato pós-venda, radar de pendentes e moderação auditada',
+  },
   '/admin/filaments': {
     category: 'Insumos',
     title: 'Gerenciar Filamentos',
