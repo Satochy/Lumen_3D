@@ -98,6 +98,18 @@ function normalizeSearchText(text: string | null | undefined): string {
     .toLowerCase()
 }
 
+function formatFeedbackDate(isoDate?: string | null): string | null {
+  if (!isoDate || !isoDate.trim()) return null
+  const parsed = new Date(isoDate)
+  if (Number.isNaN(parsed.getTime())) return null
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'America/Sao_Paulo',
+  }).format(parsed)
+}
+
 export default function Marketplace_Client({
   products,
   categories,
@@ -863,47 +875,89 @@ export default function Marketplace_Client({
               ref={feedbacksTrackRef}
               className="flex gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-3 pb-5 -mt-3 -mb-3 px-2 -mx-2"
             >
-              {publicReviews.map((item) => (
-                <div
-                  key={item.id}
-                  className="lift w-full md:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)] shrink-0 snap-start bg-[#0a0e1a] border border-cyan-950/90 hover:border-cyan-500/40 hover:bg-[#0d1325] hover:shadow-lg hover:shadow-cyan-500/10 p-6 rounded-2xl flex flex-col justify-between gap-5 transition-all duration-300 group"
-                >
-                  <div className="space-y-3">
-                    <Star_Rating value={item.rating} size="sm" />
-                    <p className="text-xs sm:text-[13px] text-slate-300 leading-relaxed italic">
-                      &ldquo;{item.comment}&rdquo;
-                    </p>
-                    {item.productTitle && (
-                      <div className="pt-0.5">
-                        {item.productSlug ? (
-                          <Link
-                            href={`/marketplace/${item.productSlug}`}
-                            className="text-[11px] font-semibold text-cyan-400/90 hover:text-cyan-300 transition line-clamp-1"
-                          >
-                            Produto: {item.productTitle}
-                          </Link>
-                        ) : (
-                          <span className="text-[11px] font-semibold text-slate-400 line-clamp-1 block">
-                            Produto: {item.productTitle}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
+              {publicReviews.map((item) => {
+                const avatarUrl = item.authorAvatarUrl?.trim() || null
+                const authorInitial = item.authorName.trim().charAt(0).toUpperCase() || 'L'
+                const reviewDate = formatFeedbackDate(item.createdAt)
 
-                  <div className="pt-4 border-t border-cyan-950/70 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-white block truncate">
-                        {item.authorName}
-                      </span>
-                      <span className="text-[11px] text-cyan-400 font-mono block truncate">
-                        {item.authorLocation}
-                      </span>
+                return (
+                  <div
+                    key={item.id}
+                    className="lift w-full md:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)] shrink-0 snap-start bg-[#0a0e1a] border border-cyan-950/90 hover:border-cyan-500/40 hover:bg-[#0d1325] hover:shadow-lg hover:shadow-cyan-500/10 p-6 rounded-2xl flex flex-col justify-between gap-5 transition-all duration-300 group"
+                  >
+                    <div className="space-y-3">
+                      <Star_Rating value={item.rating} size="sm" />
+                      <p className="text-xs sm:text-[13px] text-slate-300 leading-relaxed italic">
+                        &ldquo;{item.comment}&rdquo;
+                      </p>
+                      {(item.productTitle || reviewDate) && (
+                        <div className="pt-0.5 flex items-center gap-1.5 text-[11px] min-w-0">
+                          {item.productTitle && (
+                            <div className="min-w-0">
+                              {item.productSlug ? (
+                                <Link
+                                  href={`/marketplace/${item.productSlug}`}
+                                  className="font-semibold text-cyan-400/90 hover:text-cyan-300 transition truncate block"
+                                >
+                                  Produto: {item.productTitle}
+                                </Link>
+                              ) : (
+                                <span className="font-semibold text-slate-400 truncate block">
+                                  Produto: {item.productTitle}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {item.productTitle && reviewDate && (
+                            <span aria-hidden="true" className="text-slate-600 shrink-0">
+                              •
+                            </span>
+                          )}
+
+                          {reviewDate && (
+                            <span className="text-slate-500 tabular-nums shrink-0">
+                              {reviewDate}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <Quote className="w-6 h-6 text-cyan-500/20 group-hover:text-cyan-400/50 transition-colors duration-300 shrink-0" />
+
+                    <div className="pt-4 border-t border-cyan-950/70 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-full shrink-0 overflow-hidden border border-slate-700/80 bg-[#050811]">
+                          {avatarUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={avatarUrl}
+                              alt={item.authorName}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div
+                              aria-hidden="true"
+                              className="w-full h-full bg-cyan-950/60 text-cyan-300 font-bold text-sm flex items-center justify-center uppercase"
+                            >
+                              {authorInitial}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-white block truncate">
+                            {item.authorName}
+                          </span>
+                          <span className="text-[11px] text-cyan-400 font-mono block truncate">
+                            {item.authorLocation}
+                          </span>
+                        </div>
+                      </div>
+                      <Quote className="w-6 h-6 text-cyan-500/20 group-hover:text-cyan-400/50 transition-colors duration-300 shrink-0" />
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
 
             {hasFeedbacksOverflow && (

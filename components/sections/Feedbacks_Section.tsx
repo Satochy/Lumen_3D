@@ -7,6 +7,18 @@ interface FeedbacksSectionProps {
   reviews?: PublicReviewItem[]
 }
 
+function formatFeedbackDate(isoDate?: string | null): string | null {
+  if (!isoDate || !isoDate.trim()) return null
+  const parsed = new Date(isoDate)
+  if (Number.isNaN(parsed.getTime())) return null
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'America/Sao_Paulo',
+  }).format(parsed)
+}
+
 export default function Feedbacks_Section({ reviews = MOCK_REVIEWS }: FeedbacksSectionProps) {
   const items = reviews.length > 0 ? reviews : MOCK_REVIEWS
   const visibleItems = items.slice(0, 3)
@@ -48,53 +60,95 @@ export default function Feedbacks_Section({ reviews = MOCK_REVIEWS }: FeedbacksS
 
         {/* Grid de Depoimentos alimentado por getPublicReviews() (últimas 3 na Landing Page) */}
         <div className="grid md:grid-cols-3 gap-6">
-          {visibleItems.map((review, index) => (
-            <div
-              key={review.id}
-              data-reveal
-              data-reveal-delay={(index % 3) * 120}
-              className="h-full"
-            >
-              <div className="hover-btn-bounce relative h-full bg-[#0a0e1a] border border-cyan-950 hover:border-cyan-500/50 hover:bg-[#0d1325] hover:shadow-lg hover:shadow-cyan-500/10 p-6 rounded-2xl flex flex-col justify-between space-y-4 transition-all duration-300 group cursor-default">
-                <div className="space-y-3">
-                  <Star_Rating value={review.rating} size="sm" />
+          {visibleItems.map((review, index) => {
+            const avatarUrl = review.authorAvatarUrl?.trim() || null
+            const authorInitial = review.authorName.trim().charAt(0).toUpperCase() || 'L'
+            const reviewDate = formatFeedbackDate(review.createdAt)
 
-                  <p className="text-xs text-slate-300 leading-relaxed italic">
-                    &ldquo;{review.comment}&rdquo;
-                  </p>
+            return (
+              <div
+                key={review.id}
+                data-reveal
+                data-reveal-delay={(index % 3) * 120}
+                className="h-full"
+              >
+                <div className="hover-btn-bounce relative h-full bg-[#0a0e1a] border border-cyan-950 hover:border-cyan-500/50 hover:bg-[#0d1325] hover:shadow-lg hover:shadow-cyan-500/10 p-6 rounded-2xl flex flex-col justify-between space-y-4 transition-all duration-300 group cursor-default">
+                  <div className="space-y-3">
+                    <Star_Rating value={review.rating} size="sm" />
 
-                  {review.productTitle && (
-                    <div className="pt-1">
-                      {review.productSlug ? (
-                        <Link
-                          href={`/marketplace/${review.productSlug}`}
-                          className="text-[11px] font-semibold text-cyan-400/90 hover:text-cyan-300 transition line-clamp-1"
-                        >
-                          Produto: {review.productTitle}
-                        </Link>
-                      ) : (
-                        <span className="text-[11px] font-semibold text-slate-400 line-clamp-1 block">
-                          Produto: {review.productTitle}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
+                    <p className="text-xs text-slate-300 leading-relaxed italic">
+                      &ldquo;{review.comment}&rdquo;
+                    </p>
 
-                <div className="pt-4 border-t border-cyan-950/60 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-xs font-bold text-white block truncate">
-                      {review.authorName}
-                    </span>
-                    <span className="text-[10px] text-cyan-400 font-mono block truncate">
-                      {review.authorLocation}
-                    </span>
+                    {(review.productTitle || reviewDate) && (
+                      <div className="pt-1 flex items-center gap-1.5 text-[11px] min-w-0">
+                        {review.productTitle && (
+                          <div className="min-w-0">
+                            {review.productSlug ? (
+                              <Link
+                                href={`/marketplace/${review.productSlug}`}
+                                className="font-semibold text-cyan-400/90 hover:text-cyan-300 transition truncate block"
+                              >
+                                Produto: {review.productTitle}
+                              </Link>
+                            ) : (
+                              <span className="font-semibold text-slate-400 truncate block">
+                                Produto: {review.productTitle}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {review.productTitle && reviewDate && (
+                          <span aria-hidden="true" className="text-slate-600 shrink-0">
+                            •
+                          </span>
+                        )}
+
+                        {reviewDate && (
+                          <span className="text-slate-500 tabular-nums shrink-0">
+                            {reviewDate}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <Quote className="w-6 h-6 text-cyan-500/20 group-hover:text-cyan-400/50 transition-colors duration-300 shrink-0" />
+
+                  <div className="pt-4 border-t border-cyan-950/60 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-full shrink-0 overflow-hidden border border-slate-700/80 bg-[#050811]">
+                        {avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={avatarUrl}
+                            alt={review.authorName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div
+                            aria-hidden="true"
+                            className="w-full h-full bg-cyan-950/60 text-cyan-300 font-bold text-sm flex items-center justify-center uppercase"
+                          >
+                            {authorInitial}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-white block truncate">
+                          {review.authorName}
+                        </span>
+                        <span className="text-[10px] text-cyan-400 font-mono block truncate">
+                          {review.authorLocation}
+                        </span>
+                      </div>
+                    </div>
+                    <Quote className="w-6 h-6 text-cyan-500/20 group-hover:text-cyan-400/50 transition-colors duration-300 shrink-0" />
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </section>

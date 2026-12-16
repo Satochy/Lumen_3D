@@ -1,8 +1,9 @@
 'use client'
 
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Search, X } from 'lucide-react'
-import { useMarketplaceFilters } from './Marketplace_Filter_Context'
+import { useOptionalMarketplaceFilters } from './Marketplace_Filter_Context'
 
 interface MarketplaceSearchBarProps {
   className?: string
@@ -13,17 +14,34 @@ export default function Marketplace_Search_Bar({
   className = '',
   placeholder = 'Buscar peças 3D, figuras, decoração...',
 }: MarketplaceSearchBarProps) {
-  const { query, setQuery, scrollToCatalog } = useMarketplaceFilters()
+  const router = useRouter()
+  const filters = useOptionalMarketplaceFilters()
+  const [localQuery, setLocalQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+
+  const query = filters ? filters.query : localQuery
+
+  const handleChange = (value: string) => {
+    if (filters) {
+      filters.setQuery(value)
+    } else {
+      setLocalQuery(value)
+    }
+  }
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     inputRef.current?.blur()
-    scrollToCatalog()
+    if (filters) {
+      filters.scrollToCatalog()
+      return
+    }
+    const trimmed = localQuery.trim()
+    router.push(trimmed ? `/marketplace?q=${encodeURIComponent(trimmed)}` : '/marketplace')
   }
 
   const handleClear = () => {
-    setQuery('')
+    handleChange('')
     inputRef.current?.focus()
   }
 
@@ -37,7 +55,7 @@ export default function Marketplace_Search_Bar({
         ref={inputRef}
         type="search"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => handleChange(e.target.value)}
         placeholder={placeholder}
         aria-label="Buscar produtos no Marketplace"
         className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none select-text [&::-webkit-search-cancel-button]:hidden"

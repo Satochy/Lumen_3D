@@ -5,6 +5,7 @@ const publicReviewInclude = {
   user: {
     select: {
       username: true,
+      avatarUrl: true,
     },
   },
   product: {
@@ -27,6 +28,7 @@ type PublicReviewRow = Prisma.ProductReviewGetPayload<{
 export interface PublicReviewItem {
   id: string
   authorName: string
+  authorAvatarUrl?: string | null
   authorLocation: string
   rating: number
   comment: string
@@ -41,39 +43,42 @@ export const MOCK_REVIEWS: PublicReviewItem[] = [
   {
     id: 'mock-gabriel-hiroshi',
     authorName: 'Oikawa Hiro',
+    authorAvatarUrl: null, 
     authorLocation: 'Itapetininga - SP',
     rating: 5,
     comment:
       'Pedi a impressão de uma figure do Goku ssj cheio de detalhes complexos e o resultado superou demais minhas expectativas! O acabamento é impecável e veio super bem embalado.',
-    productTitle: null,
-    productSlug: null,
-    createdAt: '2026-01-15T14:00:00.000Z',
+    productTitle: 'Figure Goku SSJ', 
+    productSlug: 'figure-goku-2',
+    createdAt: '2026-11-15T14:00:00.000Z', 
     isVerifiedPurchase: true,
     isMock: true,
   },
   {
     id: 'mock-maria-clara',
     authorName: 'Madi',
+    authorAvatarUrl: null, 
     authorLocation: 'Itapetininga - SP',
     rating: 5,
     comment:
       'Precisava de um protótipo sob medida para um projeto do TCC da faculdade de ADS. Atendimento rápido pelo WhatsApp e entrega grátis no mesmo dia na região!',
-    productTitle: null,
+    productTitle: 'Pedido Personalizado',
     productSlug: null,
-    createdAt: '2026-01-10T14:00:00.000Z',
+    createdAt: '2026-10-12T14:00:00.000Z', 
     isVerifiedPurchase: true,
     isMock: true,
   },
   {
     id: 'mock-miguel-segato',
     authorName: 'Vmike Ghost',
+    authorAvatarUrl: null, 
     authorLocation: 'Sorocaba - SP',
     rating: 5,
     comment:
       'As mini figuras decorativas e suportes de headset gamer que encomendei deram outra cara pro meu setup. A qualidade do filamento é top demais. Recomendo de olhos fechados!',
-    productTitle: null,
+    productTitle: 'Mini Figuras Decorativas',   
     productSlug: null,
-    createdAt: '2026-01-05T14:00:00.000Z',
+    createdAt: '2026-09-27T14:00:00.000Z',
     isVerifiedPurchase: true,
     isMock: true,
   },
@@ -122,6 +127,7 @@ export async function getPublicReviews(limit = 6): Promise<PublicReviewItem[]> {
   const realReviews: PublicReviewItem[] = rows.map((row: PublicReviewRow) => ({
     id: row.id,
     authorName: formatAuthorName(row.user),
+    authorAvatarUrl: row.user.avatarUrl?.trim() || null,
     authorLocation: extractAuthorLocation(row.order?.shippingAddressSnapshot),
     rating: Number(row.rating),
     comment: row.comment,
@@ -161,6 +167,7 @@ export async function getProductReviews(productId: string): Promise<{
   const reviews: PublicReviewItem[] = rows.map((row: PublicReviewRow) => ({
     id: row.id,
     authorName: formatAuthorName(row.user),
+    authorAvatarUrl: row.user.avatarUrl?.trim() || null,
     authorLocation: extractAuthorLocation(row.order?.shippingAddressSnapshot),
     rating: Number(row.rating),
     comment: row.comment,

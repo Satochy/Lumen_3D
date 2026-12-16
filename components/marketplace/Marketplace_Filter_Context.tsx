@@ -322,6 +322,10 @@ export default function Marketplace_Filter_Provider({ children }: { children: Re
   )
 }
 
+export function useOptionalMarketplaceFilters(): MarketplaceFilterContextValue | undefined {
+  return useContext(MarketplaceFilterContext)
+}
+
 export function useMarketplaceFilters(): MarketplaceFilterContextValue {
   const ctx = useContext(MarketplaceFilterContext)
   if (!ctx) {
