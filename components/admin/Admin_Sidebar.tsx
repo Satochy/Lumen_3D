@@ -11,14 +11,12 @@ import {
   Boxes,
   CircleDot,
   BarChart3,
-  ExternalLink,
-  UserCheck,
   AlertTriangle,
-  Sparkles,
   Star,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react'
+import Admin_Theme_Toggle from '@/components/admin/Admin_Theme_Toggle'
 
 export interface AdminSidebarProps {
   adminUser: {
@@ -105,18 +103,21 @@ export default function Admin_Sidebar({ adminUser, counts }: AdminSidebarProps) 
       <div className={isCollapsed ? 'p-3 text-center' : 'p-5'}>
         <div className={`flex items-center ${isCollapsed ? 'flex-col gap-3 justify-center' : 'justify-between'} mb-6`}>
           <Link
-            href="/admin"
+            href="/marketplace"
             className="flex items-center gap-3 group"
-            title="Lúmen 3D Console"
+            title="Ir para o Marketplace Lúmen 3D"
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/25 to-blue-600/35 border border-cyan-500/40 flex items-center justify-center text-cyan-300 font-black shadow-lg shadow-cyan-950/50 group-hover:border-cyan-400 group-hover:scale-105 transition-all duration-300 shrink-0">
-              <Sparkles className="w-5 h-5 text-cyan-300" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-icon.png"
+              alt="Lúmen 3D"
+              className="admin-brand-logo w-10 h-10 object-contain shrink-0 transition-transform duration-300 group-hover:scale-105 drop-shadow-[0_2px_8px_rgba(34,211,238,0.28)]"
+            />
             {!isCollapsed && (
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="font-extrabold text-slate-100 tracking-wider text-base">LÚMEN</span>
-                  <span className="text-cyan-400 font-extrabold text-base drop-shadow-[0_0_8px_rgba(34,211,238,0.4)]">
+                  <span className="admin-brand-3d text-cyan-400 font-extrabold text-base drop-shadow-[0_0_8px_rgba(34,211,238,0.4)]">
                     3D
                   </span>
                 </div>
@@ -252,51 +253,46 @@ export default function Admin_Sidebar({ adminUser, counts }: AdminSidebarProps) 
         </nav>
       </div>
 
-      {/* Rodapé / Usuário & Loja com Espaçamento Amplo */}
+      {/* Rodapé / Seletor de Tema acima do Card de Identificação (leva ao Perfil) */}
       <div className={`border-t border-slate-800/80 bg-slate-950/80 ${isCollapsed ? 'p-3 flex flex-col items-center gap-3' : 'p-4 space-y-3'}`}>
         {isCollapsed ? (
-          <div className="flex flex-col items-center gap-2">
-            {/* Avatar em formato compacto */}
-            <div
-              className="relative shrink-0 cursor-pointer"
-              title={`${userDisplayName} (ADMIN) - ${adminUser.email}`}
-              onClick={() => setIsCollapsed(false)}
+          <>
+            {/* Alternância de tema (Modo Claro / Escuro) acima do avatar */}
+            <Admin_Theme_Toggle compact />
+
+            {/* Avatar clicável levando ao Meu Perfil */}
+            <Link
+              href="/profile"
+              className="relative shrink-0 block group"
+              title={`${userDisplayName} (ADMIN) — Ir para Meu Perfil`}
+              aria-label="Ir para Meu Perfil"
             >
               {adminUser.avatarUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={adminUser.avatarUrl}
                   alt={userDisplayName}
-                  className="w-10 h-10 rounded-xl object-cover border border-cyan-500/40 shadow-sm"
+                  className="w-10 h-10 rounded-xl object-cover border border-cyan-500/40 group-hover:border-cyan-400 group-hover:scale-105 transition-all shadow-sm"
                 />
               ) : (
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-950 to-slate-900 border border-cyan-500/40 text-cyan-300 flex items-center justify-center font-bold text-sm uppercase shadow-sm">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-950 to-slate-900 border border-cyan-500/40 group-hover:border-cyan-400 group-hover:scale-105 transition-all text-cyan-300 flex items-center justify-center font-bold text-sm uppercase shadow-sm">
                   {userDisplayName[0]}
                 </div>
               )}
               <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#060a17]" />
-            </div>
-
-            {/* Links rápidos em modo compacto */}
-            <Link
-              href="/"
-              className="p-2 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-slate-900 transition"
-              title="Ver Loja Pública"
-            >
-              <ExternalLink className="w-4 h-4" />
             </Link>
-            <Link
-              href="/profile"
-              className="p-2 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-slate-900 transition"
-              title="Meu Perfil"
-            >
-              <UserCheck className="w-4 h-4" />
-            </Link>
-          </div>
+          </>
         ) : (
           <>
-            {/* Card do Usuário Espaçado e Formatado */}
-            <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 shadow-inner">
+            {/* Alternância de tema (Modo Claro / Escuro) acima do card */}
+            <Admin_Theme_Toggle />
+
+            {/* Card de Identificação clicável na base (leva ao Meu Perfil) */}
+            <Link
+              href="/profile"
+              title="Acessar Meu Perfil"
+              className="block p-3 rounded-xl bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800/80 hover:border-cyan-500/40 shadow-inner transition-all duration-200 group"
+            >
               <div className="flex items-center gap-3">
                 <div className="relative shrink-0">
                   {adminUser.avatarUrl ? (
@@ -304,10 +300,10 @@ export default function Admin_Sidebar({ adminUser, counts }: AdminSidebarProps) 
                     <img
                       src={adminUser.avatarUrl}
                       alt={userDisplayName}
-                      className="w-10 h-10 rounded-xl object-cover border border-cyan-500/40 shadow-sm"
+                      className="w-10 h-10 rounded-xl object-cover border border-cyan-500/40 group-hover:border-cyan-400 transition-colors shadow-sm"
                     />
                   ) : (
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-950 to-slate-900 border border-cyan-500/40 text-cyan-300 flex items-center justify-center font-bold text-sm uppercase shadow-sm">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-950 to-slate-900 border border-cyan-500/40 group-hover:border-cyan-400 transition-colors text-cyan-300 flex items-center justify-center font-bold text-sm uppercase shadow-sm">
                       {userDisplayName[0]}
                     </div>
                   )}
@@ -316,7 +312,7 @@ export default function Admin_Sidebar({ adminUser, counts }: AdminSidebarProps) 
 
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex items-center justify-between gap-1.5">
-                    <p className="text-xs font-bold text-slate-100 truncate">
+                    <p className="text-xs font-bold text-slate-100 group-hover:text-cyan-300 transition-colors truncate">
                       {userDisplayName}
                     </p>
                     <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-500/40 font-bold uppercase tracking-wider shrink-0">
@@ -328,25 +324,7 @@ export default function Admin_Sidebar({ adminUser, counts }: AdminSidebarProps) 
                   </p>
                 </div>
               </div>
-            </div>
-
-            {/* Links de Saída */}
-            <div className="grid grid-cols-2 gap-2">
-              <Link
-                href="/"
-                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 text-[11px] font-semibold text-slate-300 border border-slate-800 hover:border-slate-700 transition-all duration-200 group"
-              >
-                <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-cyan-400 transition-colors" />
-                <span>Ver Loja</span>
-              </Link>
-              <Link
-                href="/profile"
-                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 text-[11px] font-semibold text-slate-300 border border-slate-800 hover:border-slate-700 transition-all duration-200 group"
-              >
-                <UserCheck className="w-3.5 h-3.5 text-slate-400 group-hover:text-cyan-400 transition-colors" />
-                <span>Meu Perfil</span>
-              </Link>
-            </div>
+            </Link>
           </>
         )}
       </div>

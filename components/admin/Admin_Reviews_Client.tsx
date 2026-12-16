@@ -13,6 +13,7 @@ import {
   ChevronUp,
   Clock,
   Copy,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -20,9 +21,9 @@ import {
   Link2,
   Loader2,
   Mail,
+  Maximize2,
   MessageCircle,
   MessageSquare,
-  PanelRightOpen,
   Pin,
   PinOff,
   Save,
@@ -36,6 +37,7 @@ import {
   X,
 } from 'lucide-react'
 import { AdminMetricsAndFilterBar } from '@/components/admin/Admin_Metrics_And_Filter_Bar'
+import Admin_Reviews_Export_Modal from '@/components/admin/Admin_Reviews_Export_Modal'
 import Star_Rating from '@/components/reviews/Star_Rating'
 import {
   deleteReviewAdminAction,
@@ -390,8 +392,9 @@ export default function Admin_Reviews_Client({
   const [drawerNotesDraft, setDrawerNotesDraft] = useState('')
   const [isSavingNotes, setIsSavingNotes] = useState(false)
 
-  // Modal de motivo (Ocultar ou Excluir)
+  // Modal de motivo (Ocultar ou Excluir) e Modal de Exportação Analítica
   const [moderationModal, setModerationModal] = useState<ModerationModalState | null>(null)
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false)
   const [selectedReasonOption, setSelectedReasonOption] = useState<ModerationReasonOption>(
     MODERATION_REASONS[0]
   )
@@ -526,6 +529,11 @@ export default function Admin_Reviews_Client({
       return searchable.includes(q)
     })
   }, [pendingOrders, pendingSearchQuery])
+
+  const filteredReviewIds = useMemo(
+    () => filteredReviews.map((review) => review.id),
+    [filteredReviews]
+  )
 
   const handleCopyText = async (text: string, key: string) => {
     try {
@@ -794,13 +802,13 @@ export default function Admin_Reviews_Client({
             aria-modal="true"
             aria-label={`Detalhes da avaliação de @${selectedReview.authorUsername}`}
             onClick={closeDrawer}
-            className="fixed inset-0 z-[90] flex justify-end bg-black/75 backdrop-blur-sm"
+            className="fixed inset-0 z-[90] flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-sm"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl h-full bg-[#060a17] border-l border-slate-800/90 shadow-2xl shadow-black/80 flex flex-col overflow-hidden text-slate-100"
+              className="w-full max-w-4xl max-h-[90vh] bg-[#060a17] border border-slate-800/90 rounded-2xl shadow-2xl shadow-black/80 flex flex-col overflow-hidden text-slate-100"
             >
-              {/* Topo do Drawer */}
+              {/* Topo do Modal */}
               <div className="px-6 py-4 border-b border-slate-800/80 flex items-center justify-between gap-4 bg-[#0a0e1a]/90 shrink-0">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -831,7 +839,7 @@ export default function Admin_Reviews_Client({
                 <button
                   type="button"
                   onClick={closeDrawer}
-                  aria-label="Fechar gaveta de detalhes"
+                  aria-label="Fechar detalhes da avaliação"
                   className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:border-slate-700 transition cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -1361,60 +1369,112 @@ export default function Admin_Reviews_Client({
       : null
 
   return (
-    <div className="space-y-6">
-      {/* Cabeçalho Operacional + Seletor de 2 Abas Principais */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-extrabold text-white tracking-tight">
-            Gestão de Avaliações
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Curadoria da vitrine, contato direto pós-venda e acompanhamento de pedidos entregues aguardando feedback.
-          </p>
+    <div className="space-y-4">
+      {/* Barra Superior: Contador simples de Total à esquerda + Seletor de Abas à direita */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Contador simples de total (mesmo modelo das demais páginas do painel) */}
+        <div className="flex items-center gap-2 text-sm">
+          <span className="text-gray-400 font-medium">Total de Avaliações</span>
+          <span className="text-cyan-400 font-bold font-mono tracking-wide">
+            {reviews.length}
+          </span>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Abas de gestão de avaliações"
-          className="inline-flex items-center p-1 rounded-xl bg-[#0a0e1a] border border-slate-800/80 w-fit shrink-0"
-        >
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            role="tab"
-            aria-selected={activeTab === 'received'}
-            onClick={() => setActiveTab('received')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
-              activeTab === 'received'
-                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40 shadow-sm'
-                : 'text-slate-400 hover:text-white border border-transparent'
-            }`}
+            onClick={() => setIsExportModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0a0e1a] hover:bg-white/5 border border-gray-800 hover:border-cyan-500/40 text-gray-200 hover:text-white font-semibold text-xs transition cursor-pointer"
           >
-            <Star className="w-3.5 h-3.5" />
-            <span>Avaliações Recebidas</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-[#050811] text-cyan-300 border border-slate-800">
-              {reviews.length}
-            </span>
+            <Download className="w-4 h-4 text-emerald-400" />
+            <span>Exportar Dados</span>
           </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'pending'}
-            onClick={() => setActiveTab('pending')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
-              activeTab === 'pending'
-                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40 shadow-sm'
-                : 'text-slate-400 hover:text-white border border-transparent'
-            }`}
+          <div
+            role="tablist"
+            aria-label="Abas de gestão de avaliações"
+            className="inline-flex items-center p-1 rounded-xl bg-[#0a0e1a] border border-slate-800/80 w-fit shrink-0"
           >
-            <Clock className="w-3.5 h-3.5" />
-            <span>Aguardando Avaliação</span>
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-[#050811] text-amber-300 border border-slate-800">
-              {pendingOrders.length}
-            </span>
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'received'}
+              onClick={() => setActiveTab('received')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
+                activeTab === 'received'
+                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40 shadow-sm'
+                  : 'text-slate-400 hover:text-white border border-transparent'
+              }`}
+            >
+              <Star className="w-3.5 h-3.5" />
+              <span>Avaliações Recebidas</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-[#050811] text-cyan-300 border border-slate-800">
+                {reviews.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'pending'}
+              onClick={() => setActiveTab('pending')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
+                activeTab === 'pending'
+                  ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40 shadow-sm'
+                  : 'text-slate-400 hover:text-white border border-transparent'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Aguardando Avaliação</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-[#050811] text-amber-300 border border-slate-800">
+                {pendingOrders.length}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Banner de Meta / Lembrete para Retirar os Mocks */}
+      {visibleRealCount < 3 ? (
+        <div className="bg-[#0a0e1a] border border-cyan-500/25 rounded-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <p className="text-xs text-slate-200 leading-snug">
+              <strong className="text-cyan-300 font-extrabold tabular-nums">
+                {visibleRealCount}/3 avaliações reais visíveis
+              </strong>{' '}
+              — faltam{' '}
+              <strong className="text-white">{3 - visibleRealCount}</strong> para atingir a meta e
+              retirar os depoimentos mockados.
+            </p>
+          </div>
+          <div className="w-full sm:w-44 h-2 rounded-full bg-[#050811] border border-slate-800 overflow-hidden shrink-0">
+            <div
+              style={{ width: `${mockProgressPercent}%` }}
+              className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-300"
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="bg-amber-500/10 border border-amber-500/35 rounded-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
+            <p className="text-xs text-slate-200 leading-snug">
+              <strong className="text-amber-300 font-extrabold tabular-nums">
+                Meta atingida ({visibleRealCount}/3 avaliações reais visíveis)
+              </strong>{' '}
+              — lembrete: você já pode retirar os depoimentos mockados da vitrine.
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0 w-fit">
+            Retirar Mocks
+          </span>
+        </div>
+      )}
 
       {/* Feedback Banner */}
       {banner && (
@@ -1450,40 +1510,7 @@ export default function Admin_Reviews_Client({
       {/* ==================== ABA 1: AVALIAÇÕES RECEBIDAS ==================== */}
       {activeTab === 'received' && (
         <div className="space-y-4">
-          {/* 1) Medidor de Substituição dos Mocks */}
-          {visibleRealCount < 3 ? (
-            <div className="bg-[#0a0e1a] border border-cyan-500/25 rounded-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
-                  <Sparkles className="w-4 h-4" />
-                </div>
-                <p className="text-xs text-slate-200 leading-snug">
-                  <strong className="text-cyan-300 font-extrabold tabular-nums">
-                    {visibleRealCount}/3 avaliações reais visíveis
-                  </strong>{' '}
-                  — faltam{' '}
-                  <strong className="text-white">{3 - visibleRealCount}</strong> para aposentar os
-                  depoimentos mockados automaticamente.
-                </p>
-              </div>
-              <div className="w-full sm:w-44 h-2 rounded-full bg-[#050811] border border-slate-800 overflow-hidden shrink-0">
-                <div
-                  style={{ width: `${mockProgressPercent}%` }}
-                  className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-300"
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl px-5 py-3 flex items-center gap-2.5 text-xs text-emerald-300 font-semibold">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>
-                Vitrine 100% alimentada por avaliações reais — mocks aposentados ({visibleRealCount}{' '}
-                visíveis).
-              </span>
-            </div>
-          )}
-
-          {/* 2) KPIs + Barra Unificada */}
+          {/* 1) KPIs + Barra Unificada */}
           <AdminMetricsAndFilterBar<ReviewFilterKey>
             metrics={[
               {
@@ -1777,11 +1804,11 @@ export default function Admin_Reviews_Client({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-800/80 bg-[#050811]/70 text-[11px] uppercase tracking-wider text-slate-400 font-bold">
-                      <th className="py-3.5 px-4">Cliente</th>
-                      <th className="py-3.5 px-4">Produto &amp; Pedido</th>
-                      <th className="py-3.5 px-4">Nota &amp; Comentário</th>
-                      <th className="py-3.5 px-4">Status</th>
-                      <th className="py-3.5 px-4 text-right">Ações Rápidas</th>
+                      <th className="py-3.5 px-5">Cliente</th>
+                      <th className="py-3.5 px-5">Produto &amp; Pedido</th>
+                      <th className="py-3.5 px-5 text-center">Nota</th>
+                      <th className="py-3.5 px-5 text-center">Status</th>
+                      <th className="py-3.5 px-5 text-right">Ações Rápidas</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/70 text-xs">
@@ -1799,8 +1826,8 @@ export default function Admin_Reviews_Client({
                           }`}
                         >
                           {/* Cliente */}
-                          <td className="py-3.5 px-4 align-top">
-                            <div className="flex items-center gap-2.5 min-w-[160px]">
+                          <td className="py-4 px-5 align-middle">
+                            <div className="flex items-center gap-3 min-w-[170px]">
                               <div className="w-9 h-9 rounded-full overflow-hidden border border-slate-700/80 bg-[#050811] shrink-0">
                                 {review.authorAvatarUrl ? (
                                   // eslint-disable-next-line @next/next/no-img-element
@@ -1816,10 +1843,10 @@ export default function Admin_Reviews_Client({
                                 )}
                               </div>
                               <div className="min-w-0">
-                                <p className="font-bold text-white truncate max-w-[140px]">
+                                <p className="font-bold text-white truncate max-w-[160px]">
                                   @{review.authorUsername}
                                 </p>
-                                <p className="text-[11px] text-cyan-400/90 font-mono truncate max-w-[140px]">
+                                <p className="text-[11px] text-cyan-400/90 font-mono truncate max-w-[160px] mt-0.5">
                                   {review.authorLocation}
                                 </p>
                               </div>
@@ -1827,7 +1854,7 @@ export default function Admin_Reviews_Client({
                           </td>
 
                           {/* Produto & Pedido */}
-                          <td className="py-3.5 px-4 align-top min-w-[180px] max-w-[240px]">
+                          <td className="py-4 px-5 align-middle min-w-[190px] max-w-[260px]">
                             {review.productSlug ? (
                               <Link
                                 href={`/marketplace/${review.productSlug}`}
@@ -1848,40 +1875,29 @@ export default function Admin_Reviews_Client({
                             </div>
                           </td>
 
-                          {/* Nota & Comentário */}
-                          <td className="py-3.5 px-4 align-top min-w-[260px] max-w-[380px]">
-                            <div className="space-y-1.5">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <Star_Rating value={review.rating} size="xs" showValueLabel />
-                                {review.isFeatured && !review.isHidden && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/35">
-                                    Destaque
-                                  </span>
-                                )}
-                                {review.rating <= 3 && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35">
-                                    Atenção
-                                  </span>
-                                )}
-                                {review.isHidden && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
-                                    Oculta
-                                  </span>
-                                )}
-                                {review.adminNotes && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/35">
-                                    Com Nota Interna
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed">
-                                &ldquo;{review.comment}&rdquo;
-                              </p>
+                          {/* Nota */}
+                          <td className="py-4 px-5 align-middle text-center min-w-[170px]">
+                            <div className="inline-flex flex-col items-center justify-center gap-1.5">
+                              <Star_Rating value={review.rating} size="sm" showValueLabel />
+                              {(review.rating <= 3 || review.adminNotes) && (
+                                <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                  {review.rating <= 3 && (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35">
+                                      Atenção
+                                    </span>
+                                  )}
+                                  {review.adminNotes && (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/35">
+                                      Nota Interna
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           </td>
 
                           {/* Status */}
-                          <td className="py-3.5 px-4 align-top whitespace-nowrap">
+                          <td className="py-4 px-5 align-middle text-center whitespace-nowrap">
                             {review.isHidden ? (
                               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800/80 text-slate-300 border border-slate-700">
                                 <EyeOff className="w-3 h-3" />
@@ -1901,8 +1917,8 @@ export default function Admin_Reviews_Client({
                           </td>
 
                           {/* Ações Rápidas */}
-                          <td className="py-3.5 px-4 align-top">
-                            <div className="flex items-center justify-end gap-1.5">
+                          <td className="py-4 px-5 align-middle">
+                            <div className="flex items-center justify-end gap-2">
                               {/* WhatsApp */}
                               {waUrl ? (
                                 <a
@@ -2009,7 +2025,7 @@ export default function Admin_Reviews_Client({
                                 )}
                               </button>
 
-                              {/* Abrir Gaveta Lateral */}
+                              {/* Abrir Popup de Detalhes */}
                               <button
                                 type="button"
                                 onClick={() => openDrawerForReview(review)}
@@ -2017,7 +2033,7 @@ export default function Admin_Reviews_Client({
                                 aria-label="Abrir detalhes e pós-venda"
                                 className="p-2 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/40 text-slate-300 hover:text-cyan-300 transition cursor-pointer"
                               >
-                                <PanelRightOpen className="w-3.5 h-3.5" />
+                                <Maximize2 className="w-3.5 h-3.5" />
                               </button>
 
                               {/* Excluir */}
@@ -2303,6 +2319,14 @@ export default function Admin_Reviews_Client({
 
       {drawerNode}
       {moderationModalNode}
+      <Admin_Reviews_Export_Modal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        totalReviewsCount={reviews.length}
+        filteredReviewIds={filteredReviewIds}
+        hasActiveScreenFilter={activeFilter !== 'all' || searchQuery.trim().length > 0}
+        onExportComplete={(message) => setBanner({ type: 'success', message })}
+      />
     </div>
   )
 }

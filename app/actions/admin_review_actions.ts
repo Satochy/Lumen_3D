@@ -5,6 +5,14 @@ import { z } from 'zod'
 import { requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { sendOrderReviewRequestEmail } from '@/lib/email/review_email'
+import {
+  buildFunnelExportRows,
+  buildReviewExportRows,
+  serializeReviewExport,
+  type CustomerCohortStats,
+  type ExportFunnelItemSourceRecord,
+  type ExportReviewSourceRecord,
+} from '@/lib/reviews/review_export_builder'
 
 export interface AdminReviewActionResponse<T = undefined> {
   success: boolean
@@ -49,6 +57,34 @@ const deleteReviewSchema = z.object({
 const resendEmailSchema = z.object({
   orderId: z.string().uuid('ID do pedido inválido.'),
 })
+
+const exportReviewsAnalyticsSchema = z.object({
+  dataset: z.enum(['reviews', 'funnel']),
+  format: z.enum(['csv_ds', 'csv_excel_br', 'json']),
+  includePii: z.boolean().default(false),
+  scope: z.enum(['all', 'filtered']).default('all'),
+  reviewIds: z.array(z.string().uuid('ID de avaliação inválido no filtro.')).optional(),
+  dateFrom: z.string().trim().optional().nullable(),
+  dateTo: z.string().trim().optional().nullable(),
+})
+
+function parseDateBoundary(
+  rawValue: string | null | undefined,
+  boundary: 'start' | 'end'
+): Date | null {
+  if (!rawValue) return null
+  const trimmed = rawValue.trim()
+  if (!trimmed) return null
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const suffix = boundary === 'start' ? 'T00:00:00.000-03:00' : 'T23:59:59.999-03:00'
+    const parsed = new Date(`${trimmed}${suffix}`)
+    return Number.isNaN(parsed.getTime()) ? null : parsed
+  }
+
+  const parsed = new Date(trimmed)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
 
 function formatDateBR(date: Date): string {
   return new Intl.DateTimeFormat('pt-BR', {
@@ -504,6 +540,454 @@ export async function resendOrderReviewEmailAction(
     return {
       success: false,
       error: 'Erro interno ao tentar reenviar o e-mail de avaliação.',
+    }
+  }
+}
+
+export async function exportReviewsAnalyticsAction(
+  rawInput: unknown
+): Promise<
+  AdminReviewActionResponse<{
+    content: string
+    filename: string
+    mimeType: string
+    rowCount: number
+    columnCount: number
+  }>
+> {
+  await requireAdmin()
+
+  const parsed = exportReviewsAnalyticsSchema.safeParse(rawInput)
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? 'Parâmetros inválidos para exportação.',
+    }
+  }
+
+  const { dataset, format, includePii, scope, reviewIds, dateFrom, dateTo } = parsed.data
+
+  const startDate = parseDateBoundary(dateFrom, 'start')
+  const endDate = parseDateBoundary(dateTo, 'end')
+
+  if (dateFrom && !startDate) {
+    return { success: false, error: 'Data inicial inválida.' }
+  }
+  if (dateTo && !endDate) {
+    return { success: false, error: 'Data final inválida.' }
+  }
+  if (startDate && endDate && startDate.getTime() > endDate.getTime()) {
+    return {
+      success: false,
+      error: 'A data inicial não pode ser posterior à data final.',
+    }
+  }
+
+  const createdAtRange =
+    startDate || endDate
+      ? {
+          ...(startDate ? { gte: startDate } : {}),
+          ...(endDate ? { lte: endDate } : {}),
+        }
+      : undefined
+
+  try {
+    // Query agregada única para coorte de clientes (pedidos pagos e LTV) — zero N+1
+    const cohortGroupByPromise = prisma.order.groupBy({
+      by: ['userId'],
+      where: {
+        paymentStatus: 'PAID',
+        userId: { not: null },
+      },
+      _count: { _all: true },
+      _sum: { totalAmount: true },
+    })
+
+    if (dataset === 'reviews') {
+      const effectiveReviewIds = scope === 'filtered' ? reviewIds ?? [] : undefined
+
+      const [rawReviews, cohortRows] = await Promise.all([
+        effectiveReviewIds && effectiveReviewIds.length === 0
+          ? Promise.resolve([])
+          : prisma.productReview.findMany({
+              where: {
+                ...(effectiveReviewIds ? { id: { in: effectiveReviewIds } } : {}),
+                ...(createdAtRange ? { createdAt: createdAtRange } : {}),
+              },
+              orderBy: { createdAt: 'desc' },
+              include: {
+                user: {
+                  select: {
+                    id: true,
+                    username: true,
+                    name: true,
+                    email: true,
+                    phone: true,
+                    birthDate: true,
+                  },
+                },
+                product: {
+                  select: {
+                    id: true,
+                    title: true,
+                    slug: true,
+                    category: true,
+                    price: true,
+                    isMadeToOrder: true,
+                    productionDays: true,
+                    weightGrams: true,
+                    dimensions: true,
+                    archivedAt: true,
+                  },
+                },
+                order: {
+                  select: {
+                    id: true,
+                    userId: true,
+                    totalAmount: true,
+                    shippingCost: true,
+                    shippingAddressSnapshot: true,
+                    isLocalDelivery: true,
+                    isAssistedSale: true,
+                    assistedSaleExpectedEmail: true,
+                    adminNotes: true,
+                    createdAt: true,
+                    deliveredAt: true,
+                    reviewEmailSentAt: true,
+                    reviewEmailResendCount: true,
+                    reviewPromptDismissedAt: true,
+                    items: {
+                      select: {
+                        id: true,
+                        productId: true,
+                        productTitle: true,
+                        quantity: true,
+                        priceUnit: true,
+                        isMadeToOrder: true,
+                        productionDays: true,
+                        variantId: true,
+                        variantAttributesSnapshot: true,
+                        variant: {
+                          select: {
+                            sku: true,
+                            attributes: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                orderItem: {
+                  select: {
+                    id: true,
+                    productTitle: true,
+                    quantity: true,
+                    priceUnit: true,
+                    isMadeToOrder: true,
+                    productionDays: true,
+                    variantId: true,
+                    variantAttributesSnapshot: true,
+                    variant: {
+                      select: {
+                        sku: true,
+                        attributes: true,
+                      },
+                    },
+                  },
+                },
+                moderatedBy: {
+                  select: {
+                    username: true,
+                  },
+                },
+              },
+            }),
+        cohortGroupByPromise,
+      ])
+
+      const cohortMap = new Map<string, CustomerCohortStats>()
+      for (const entry of cohortRows) {
+        if (!entry.userId) continue
+        cohortMap.set(entry.userId, {
+          ordersCount: entry._count._all,
+          ltvBrl: entry._sum.totalAmount ? Number(entry._sum.totalAmount) : 0,
+        })
+      }
+
+      const sourceRecords: ExportReviewSourceRecord[] = rawReviews.map((rev) => {
+        const matchedOrderItem =
+          rev.orderItem ??
+          rev.order.items.find((item) => item.productId === rev.productId) ??
+          null
+
+        return {
+          id: rev.id,
+          userId: rev.userId,
+          productId: rev.productId,
+          orderId: rev.orderId,
+          orderItemId: rev.orderItemId,
+          rating: Number(rev.rating),
+          comment: rev.comment,
+          isHidden: rev.isHidden,
+          isFeatured: rev.isFeatured,
+          adminNotes: rev.adminNotes,
+          moderationReason: rev.moderationReason,
+          moderatedAt: rev.moderatedAt,
+          moderatedByUsername: rev.moderatedBy?.username ?? null,
+          createdAt: rev.createdAt,
+          updatedAt: rev.updatedAt,
+          user: {
+            id: rev.user.id,
+            username: rev.user.username,
+            name: rev.user.name,
+            email: rev.user.email,
+            phone: rev.user.phone,
+            birthDate: rev.user.birthDate,
+          },
+          product: {
+            id: rev.product.id,
+            title: rev.product.title,
+            slug: rev.product.slug,
+            category: rev.product.category,
+            price: Number(rev.product.price),
+            isMadeToOrder: rev.product.isMadeToOrder,
+            productionDays: rev.product.productionDays,
+            weightGrams: rev.product.weightGrams,
+            dimensions: rev.product.dimensions,
+            archivedAt: rev.product.archivedAt,
+          },
+          order: {
+            id: rev.order.id,
+            userId: rev.order.userId,
+            totalAmount: Number(rev.order.totalAmount),
+            shippingCost: Number(rev.order.shippingCost),
+            shippingAddressSnapshot: rev.order.shippingAddressSnapshot,
+            isLocalDelivery: rev.order.isLocalDelivery,
+            isAssistedSale: rev.order.isAssistedSale,
+            assistedSaleExpectedEmail: rev.order.assistedSaleExpectedEmail,
+            adminNotes: rev.order.adminNotes,
+            createdAt: rev.order.createdAt,
+            deliveredAt: rev.order.deliveredAt,
+            reviewEmailSentAt: rev.order.reviewEmailSentAt,
+            reviewEmailResendCount: rev.order.reviewEmailResendCount,
+            reviewPromptDismissedAt: rev.order.reviewPromptDismissedAt,
+          },
+          orderItem: matchedOrderItem
+            ? {
+                id: matchedOrderItem.id,
+                productTitle: matchedOrderItem.productTitle,
+                quantity: matchedOrderItem.quantity,
+                priceUnit: Number(matchedOrderItem.priceUnit),
+                isMadeToOrder: matchedOrderItem.isMadeToOrder,
+                productionDays: matchedOrderItem.productionDays,
+                variantId: matchedOrderItem.variantId,
+                variantSku: matchedOrderItem.variant?.sku ?? null,
+                variantAttributes: matchedOrderItem.variant?.attributes ?? null,
+                variantAttributesSnapshot: matchedOrderItem.variantAttributesSnapshot,
+              }
+            : null,
+        }
+      })
+
+      const rows = buildReviewExportRows(sourceRecords, cohortMap, includePii)
+      const output = serializeReviewExport({
+        dataset: 'reviews',
+        format,
+        includePii,
+        rows,
+        appliedFilters: {
+          scope,
+          dateFrom: dateFrom || null,
+          dateTo: dateTo || null,
+          filteredIdsCount: effectiveReviewIds ? effectiveReviewIds.length : null,
+        },
+      })
+
+      return {
+        success: true,
+        data: {
+          content: output.content,
+          filename: output.filename,
+          mimeType: output.mimeType,
+          rowCount: output.rowCount,
+          columnCount: output.columnCount,
+        },
+      }
+    }
+
+    // Dataset 2: funnel (todos os itens de catálogo entregues em pedidos PAID + DELIVERED)
+    const [deliveredOrders, allReviews, cohortRows] = await Promise.all([
+      prisma.order.findMany({
+        where: {
+          paymentStatus: 'PAID',
+          logisticsStatus: 'DELIVERED',
+          items: {
+            some: {
+              productId: { not: null },
+            },
+          },
+          ...(createdAtRange ? { createdAt: createdAtRange } : {}),
+        },
+        orderBy: [{ deliveredAt: 'desc' }, { createdAt: 'desc' }],
+        select: {
+          id: true,
+          userId: true,
+          totalAmount: true,
+          shippingCost: true,
+          shippingAddressSnapshot: true,
+          isLocalDelivery: true,
+          isAssistedSale: true,
+          assistedSaleExpectedEmail: true,
+          adminNotes: true,
+          createdAt: true,
+          deliveredAt: true,
+          reviewEmailSentAt: true,
+          reviewEmailResendCount: true,
+          reviewPromptDismissedAt: true,
+          user: {
+            select: {
+              id: true,
+              username: true,
+              name: true,
+              email: true,
+              phone: true,
+              birthDate: true,
+            },
+          },
+          items: {
+            select: {
+              id: true,
+              productId: true,
+              productTitle: true,
+              quantity: true,
+              priceUnit: true,
+              isMadeToOrder: true,
+              product: {
+                select: {
+                  slug: true,
+                  category: true,
+                  isMadeToOrder: true,
+                },
+              },
+            },
+          },
+        },
+      }),
+      prisma.productReview.findMany({
+        select: {
+          id: true,
+          orderId: true,
+          orderItemId: true,
+          userId: true,
+          productId: true,
+          rating: true,
+          createdAt: true,
+        },
+      }),
+      cohortGroupByPromise,
+    ])
+
+    const cohortMap = new Map<string, CustomerCohortStats>()
+    for (const entry of cohortRows) {
+      if (!entry.userId) continue
+      cohortMap.set(entry.userId, {
+        ordersCount: entry._count._all,
+        ltvBrl: entry._sum.totalAmount ? Number(entry._sum.totalAmount) : 0,
+      })
+    }
+
+    type CompactReviewRef = { id: string; rating: number; createdAt: Date }
+    const reviewByOrderItemId = new Map<string, CompactReviewRef>()
+    const reviewByOrderAndProduct = new Map<string, CompactReviewRef>()
+    const reviewByUserAndProduct = new Map<string, CompactReviewRef>()
+
+    for (const rev of allReviews) {
+      const ref: CompactReviewRef = {
+        id: rev.id,
+        rating: Number(rev.rating),
+        createdAt: rev.createdAt,
+      }
+      if (rev.orderItemId) {
+        reviewByOrderItemId.set(rev.orderItemId, ref)
+      }
+      reviewByOrderAndProduct.set(`${rev.orderId}:${rev.productId}`, ref)
+      reviewByUserAndProduct.set(`${rev.userId}:${rev.productId}`, ref)
+    }
+
+    const funnelRecords: ExportFunnelItemSourceRecord[] = []
+
+    for (const order of deliveredOrders) {
+      const orderTotal = Number(order.totalAmount)
+      const orderShipping = Number(order.shippingCost)
+
+      for (const item of order.items) {
+        if (!item.productId || !item.product) continue
+
+        const matchedReview =
+          reviewByOrderItemId.get(item.id) ??
+          reviewByOrderAndProduct.get(`${order.id}:${item.productId}`) ??
+          (order.userId
+            ? reviewByUserAndProduct.get(`${order.userId}:${item.productId}`)
+            : undefined) ??
+          null
+
+        funnelRecords.push({
+          orderId: order.id,
+          orderItemId: item.id,
+          productId: item.productId,
+          productSlug: item.product.slug,
+          productTitleSnapshot: item.productTitle,
+          productCategory: item.product.category,
+          isMadeToOrder: item.isMadeToOrder || item.product.isMadeToOrder,
+          itemUnitPriceBrl: Number(item.priceUnit),
+          itemQuantity: item.quantity,
+          isAssistedSale: order.isAssistedSale,
+          assistedSaleExpectedEmail: order.assistedSaleExpectedEmail,
+          orderAdminNotes: order.adminNotes,
+          isLocalDelivery: order.isLocalDelivery,
+          orderTotalAmountBrl: orderTotal,
+          orderShippingCostBrl: orderShipping,
+          shippingAddressSnapshot: order.shippingAddressSnapshot,
+          orderCreatedAt: order.createdAt,
+          orderDeliveredAt: order.deliveredAt,
+          reviewEmailSentAt: order.reviewEmailSentAt,
+          reviewEmailResendCount: order.reviewEmailResendCount,
+          reviewPromptDismissedAt: order.reviewPromptDismissedAt,
+          user: order.user,
+          matchedReview,
+        })
+      }
+    }
+
+    const rows = buildFunnelExportRows(funnelRecords, cohortMap, includePii)
+    const output = serializeReviewExport({
+      dataset: 'funnel',
+      format,
+      includePii,
+      rows,
+      appliedFilters: {
+        scope: 'all',
+        dateFrom: dateFrom || null,
+        dateTo: dateTo || null,
+        filteredIdsCount: null,
+      },
+    })
+
+    return {
+      success: true,
+      data: {
+        content: output.content,
+        filename: output.filename,
+        mimeType: output.mimeType,
+        rowCount: output.rowCount,
+        columnCount: output.columnCount,
+      },
+    }
+  } catch (error) {
+    console.error('[Admin Reviews] Erro ao exportar dados analíticos:', error)
+    return {
+      success: false,
+      error: 'Erro interno ao gerar a exportação analítica.',
     }
   }
 }
