@@ -27,7 +27,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="pt-BR" className="scroll-smooth">
+    <html lang="pt-BR" className="scroll-smooth" suppressHydrationWarning>
       <body className="antialiased bg-[#050811] text-slate-100 overflow-x-hidden max-w-full w-full">
         <CartProvider>
           <WishlistProvider>

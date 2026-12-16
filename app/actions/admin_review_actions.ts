@@ -63,7 +63,10 @@ const exportReviewsAnalyticsSchema = z.object({
   format: z.enum(['csv_ds', 'csv_excel_br', 'json']),
   includePii: z.boolean().default(false),
   scope: z.enum(['all', 'filtered']).default('all'),
-  reviewIds: z.array(z.string().uuid('ID de avaliação inválido no filtro.')).optional(),
+  reviewIds: z
+    .array(z.string().uuid('ID de avaliação inválido no filtro.'))
+    .max(5000, 'Limite máximo de 5000 avaliações por exportação filtrada.')
+    .optional(),
   dateFrom: z.string().trim().optional().nullable(),
   dateTo: z.string().trim().optional().nullable(),
 })
@@ -592,24 +595,13 @@ export async function exportReviewsAnalyticsAction(
       : undefined
 
   try {
-    // Query agregada única para coorte de clientes (pedidos pagos e LTV) — zero N+1
-    const cohortGroupByPromise = prisma.order.groupBy({
-      by: ['userId'],
-      where: {
-        paymentStatus: 'PAID',
-        userId: { not: null },
-      },
-      _count: { _all: true },
-      _sum: { totalAmount: true },
-    })
-
     if (dataset === 'reviews') {
       const effectiveReviewIds = scope === 'filtered' ? reviewIds ?? [] : undefined
 
-      const [rawReviews, cohortRows] = await Promise.all([
+      const rawReviews =
         effectiveReviewIds && effectiveReviewIds.length === 0
-          ? Promise.resolve([])
-          : prisma.productReview.findMany({
+          ? []
+          : await prisma.productReview.findMany({
               where: {
                 ...(effectiveReviewIds ? { id: { in: effectiveReviewIds } } : {}),
                 ...(createdAtRange ? { createdAt: createdAtRange } : {}),
@@ -701,9 +693,21 @@ export async function exportReviewsAnalyticsAction(
                   },
                 },
               },
-            }),
-        cohortGroupByPromise,
-      ])
+            })
+
+      const uniqueUserIds = Array.from(new Set(rawReviews.map((r) => r.userId)))
+      const cohortRows =
+        uniqueUserIds.length > 0
+          ? await prisma.order.groupBy({
+              by: ['userId'],
+              where: {
+                paymentStatus: 'PAID',
+                userId: { in: uniqueUserIds },
+              },
+              _count: { _all: true },
+              _sum: { totalAmount: true },
+            })
+          : []
 
       const cohortMap = new Map<string, CustomerCohortStats>()
       for (const entry of cohortRows) {
@@ -816,76 +820,101 @@ export async function exportReviewsAnalyticsAction(
     }
 
     // Dataset 2: funnel (todos os itens de catálogo entregues em pedidos PAID + DELIVERED)
-    const [deliveredOrders, allReviews, cohortRows] = await Promise.all([
-      prisma.order.findMany({
-        where: {
-          paymentStatus: 'PAID',
-          logisticsStatus: 'DELIVERED',
-          items: {
-            some: {
-              productId: { not: null },
-            },
+    const deliveredOrders = await prisma.order.findMany({
+      where: {
+        paymentStatus: 'PAID',
+        logisticsStatus: 'DELIVERED',
+        items: {
+          some: {
+            productId: { not: null },
           },
-          ...(createdAtRange ? { createdAt: createdAtRange } : {}),
         },
-        orderBy: [{ deliveredAt: 'desc' }, { createdAt: 'desc' }],
-        select: {
-          id: true,
-          userId: true,
-          totalAmount: true,
-          shippingCost: true,
-          shippingAddressSnapshot: true,
-          isLocalDelivery: true,
-          isAssistedSale: true,
-          assistedSaleExpectedEmail: true,
-          adminNotes: true,
-          createdAt: true,
-          deliveredAt: true,
-          reviewEmailSentAt: true,
-          reviewEmailResendCount: true,
-          reviewPromptDismissedAt: true,
-          user: {
-            select: {
-              id: true,
-              username: true,
-              name: true,
-              email: true,
-              phone: true,
-              birthDate: true,
-            },
+        ...(createdAtRange ? { createdAt: createdAtRange } : {}),
+      },
+      orderBy: [{ deliveredAt: 'desc' }, { createdAt: 'desc' }],
+      select: {
+        id: true,
+        userId: true,
+        totalAmount: true,
+        shippingCost: true,
+        shippingAddressSnapshot: true,
+        isLocalDelivery: true,
+        isAssistedSale: true,
+        assistedSaleExpectedEmail: true,
+        adminNotes: true,
+        createdAt: true,
+        deliveredAt: true,
+        reviewEmailSentAt: true,
+        reviewEmailResendCount: true,
+        reviewPromptDismissedAt: true,
+        user: {
+          select: {
+            id: true,
+            username: true,
+            name: true,
+            email: true,
+            phone: true,
+            birthDate: true,
           },
-          items: {
-            select: {
-              id: true,
-              productId: true,
-              productTitle: true,
-              quantity: true,
-              priceUnit: true,
-              isMadeToOrder: true,
-              product: {
-                select: {
-                  slug: true,
-                  category: true,
-                  isMadeToOrder: true,
-                },
+        },
+        items: {
+          select: {
+            id: true,
+            productId: true,
+            productTitle: true,
+            quantity: true,
+            priceUnit: true,
+            isMadeToOrder: true,
+            product: {
+              select: {
+                slug: true,
+                category: true,
+                isMadeToOrder: true,
               },
             },
           },
         },
-      }),
-      prisma.productReview.findMany({
-        select: {
-          id: true,
-          orderId: true,
-          orderItemId: true,
-          userId: true,
-          productId: true,
-          rating: true,
-          createdAt: true,
-        },
-      }),
-      cohortGroupByPromise,
-    ])
+      },
+    })
+
+    const deliveredOrderIds = deliveredOrders.map((o) => o.id)
+    const uniqueUserIds = Array.from(
+      new Set(deliveredOrders.map((o) => o.userId).filter((id): id is string => Boolean(id)))
+    )
+
+    const [scopedReviews, cohortRows] =
+      deliveredOrderIds.length > 0
+        ? await Promise.all([
+            prisma.productReview.findMany({
+              where: {
+                OR: [
+                  { orderId: { in: deliveredOrderIds } },
+                  ...(uniqueUserIds.length > 0 ? [{ userId: { in: uniqueUserIds } }] : []),
+                ],
+              },
+              select: {
+                id: true,
+                orderId: true,
+                orderItemId: true,
+                userId: true,
+                productId: true,
+                rating: true,
+                createdAt: true,
+              },
+            }),
+            uniqueUserIds.length > 0
+              ? prisma.order.groupBy({
+                  by: ['userId'],
+                  where: {
+                    paymentStatus: 'PAID',
+                    userId: { in: uniqueUserIds },
+                  },
+                  _count: { _all: true },
+                  _sum: { totalAmount: true },
+                })
+              : Promise.resolve([]),
+          ])
+        : [[], []]
 
     const cohortMap = new Map<string, CustomerCohortStats>()
     for (const entry of cohortRows) {
@@ -901,7 +930,7 @@ export async function exportReviewsAnalyticsAction(
     const reviewByOrderAndProduct = new Map<string, CompactReviewRef>()
     const reviewByUserAndProduct = new Map<string, CompactReviewRef>()
 
-    for (const rev of allReviews) {
+    for (const rev of scopedReviews) {
       const ref: CompactReviewRef = {
         id: rev.id,
         rating: Number(rev.rating),
@@ -923,13 +952,28 @@ export async function exportReviewsAnalyticsAction(
       for (const item of order.items) {
         if (!item.productId || !item.product) continue
 
-        const matchedReview =
+        // Prioriza vínculo direto (orderItemId -> orderId+productId); fallback por usuário
+        // exige rev.createdAt >= order.createdAt (e >= deliveredAt se presente) para nunca
+        // atribuir avaliação antiga a pedido futuro nem gerar days_delivery_to_review negativo.
+        const directMatch =
           reviewByOrderItemId.get(item.id) ??
-          reviewByOrderAndProduct.get(`${order.id}:${item.productId}`) ??
-          (order.userId
-            ? reviewByUserAndProduct.get(`${order.userId}:${item.productId}`)
-            : undefined) ??
-          null
+          reviewByOrderAndProduct.get(`${order.id}:${item.productId}`)
+
+        let matchedReview: CompactReviewRef | null = directMatch ?? null
+
+        if (!matchedReview && order.userId) {
+          const fallbackCandidate = reviewByUserAndProduct.get(
+            `${order.userId}:${item.productId}`
+          )
+          if (
+            fallbackCandidate &&
+            fallbackCandidate.createdAt.getTime() >= order.createdAt.getTime() &&
+            (!order.deliveredAt ||
+              fallbackCandidate.createdAt.getTime() >= order.deliveredAt.getTime())
+          ) {
+            matchedReview = fallbackCandidate
+          }
+        }
 
         funnelRecords.push({
           orderId: order.id,
@@ -985,6 +1029,12 @@ export async function exportReviewsAnalyticsAction(
     }
   } catch (error) {
     console.error('[Admin Reviews] Erro ao exportar dados analíticos:', error)
+    if (error instanceof Error && error.message.includes('REVIEW_EXPORT_HASH_SECRET')) {
+      return {
+        success: false,
+        error: error.message,
+      }
+    }
     return {
       success: false,
       error: 'Erro interno ao gerar a exportação analítica.',

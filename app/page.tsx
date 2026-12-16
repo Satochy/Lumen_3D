@@ -21,7 +21,7 @@ export default async function Landing_Page() {
     prisma.product
       .findMany({
         where: activeProducts,
-        take: 6,
+        take: 8,
         orderBy: { createdAt: 'desc' },
         select: {
           id: true,

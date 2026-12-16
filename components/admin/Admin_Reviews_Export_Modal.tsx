@@ -19,11 +19,13 @@ import {
   X,
 } from 'lucide-react'
 import { exportReviewsAnalyticsAction } from '@/app/actions/admin_review_actions'
-import type {
-  ReviewExportDataset,
-  ReviewExportFormat,
-  ReviewExportScope,
-} from '@/lib/reviews/review_export_builder'
+import {
+  getFunnelDatasetColumns,
+  getReviewDatasetColumns,
+  type ReviewExportDataset,
+  type ReviewExportFormat,
+  type ReviewExportScope,
+} from '@/lib/reviews/review_export_schema'
 
 export interface AdminReviewsExportModalProps {
   isOpen: boolean
@@ -120,18 +122,20 @@ export default function Admin_Reviews_Export_Modal({
     [dataset, format, includePii]
   )
 
+  const reviewsAnonColumnCount = useMemo(() => getReviewDatasetColumns(false).length, [])
+
   const previewMeta = useMemo(() => {
     if (dataset === 'reviews') {
       return {
         blocksCount: 7,
-        columnsCount: includePii ? 66 : 62,
+        columnsCount: getReviewDatasetColumns(includePii).length,
         blocksSummary:
           'Chaves · Avaliação & NLP · Tempo & SLAs · Produto 3D · Canal & Logística · Coorte/LTV · Curadoria & Funil',
       }
     }
     return {
       blocksCount: 5,
-      columnsCount: includePii ? 37 : 33,
+      columnsCount: getFunnelDatasetColumns(includePii).length,
       blocksSummary:
         'Pedido & Item · Produto & Logística · Coorte/LTV · Funil de Convite · Conversão (has_reviewed)',
     }
@@ -265,7 +269,7 @@ export default function Admin_Reviews_Export_Modal({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400 mt-2 leading-relaxed">
-                  62+ colunas: notas, sentimento/NLP, SLAs de entrega, produto 3D, logística, coorte/LTV, demografia e moderação.
+                  {reviewsAnonColumnCount}+ colunas: notas, sentimento/NLP, SLAs de entrega, produto 3D, logística, coorte/LTV, demografia e moderação.
                 </p>
               </button>
 
@@ -520,8 +524,8 @@ export default function Admin_Reviews_Export_Modal({
                 </p>
                 <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
                   {includePii
-                    ? 'Adiciona nome, username, e-mail e telefone para uso interno restrito.'
-                    : 'Usa customer_hash (HMAC-SHA256 irreversível) e faixa etária, sem nome, e-mail ou telefone.'}
+                    ? 'Adiciona nome, username, e-mail, telefone, idade exata e notas/motivos internos de moderação para uso restrito.'
+                    : 'Usa customer_hash (HMAC-SHA256 irreversível) e faixa etária, sem nome, e-mail, telefone, idade exata ou notas internas.'}
                 </p>
               </div>
             </div>

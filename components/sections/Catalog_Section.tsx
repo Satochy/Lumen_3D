@@ -48,19 +48,20 @@ export default function Catalog_Section({ products }: CatalogSectionProps) {
           Nenhum produto cadastrado no catálogo ainda.
         </div>
       ) : (
-        <div className="space-y-10">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {products.map((product, index) => (
+        <div className="space-y-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+            {products.slice(0, 8).map((product, index) => (
               <div
                 key={product.id}
                 data-reveal
-                data-reveal-delay={(index % 3) * 120}
+                data-reveal-delay={(index % 4) * 90}
                 className="h-full"
               >
                 <Product_Card
                   product={product}
-                  priority={index < 3}
-                  cartButtonLabel="Adicionar ao Carrinho"
+                  priority={index < 4}
+                  compact
+                  cartButtonLabel="+ Carrinho"
                   redirectAfterAddToCart="/marketplace"
                 />
               </div>

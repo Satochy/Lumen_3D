@@ -98,7 +98,7 @@ function formatReviewDate(isoDate: string): string {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
-    timeZone: 'UTC',
+    timeZone: 'America/Sao_Paulo',
   }).format(parsed)
 }
 
@@ -318,7 +318,7 @@ export default function Product_Detail_Client({
             <strong className="text-emerald-400">Frete Grátis Regional</strong> com entrega local rápida.
             Para as demais regiões do Brasil, o envio é calculado via{' '}
             <strong className="text-slate-200">Melhor Envio</strong> (Correios e transportadoras) direto
-            no simulador de CEP acima ou no carrinho. Itens de{' '}
+            no carrinho e no checkout. Itens de{' '}
             <strong className="text-slate-200">Pronta Entrega</strong> seguem para envio logo após a
             confirmação do pagamento; já peças <strong className="text-slate-200">Sob Encomenda</strong>{' '}
             passam pela fila de produção pelo prazo informado antes do despacho.

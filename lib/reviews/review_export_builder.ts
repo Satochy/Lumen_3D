@@ -1,8 +1,23 @@
 import crypto from 'node:crypto'
+import {
+  getFunnelDatasetColumns,
+  getReviewDatasetColumns,
+  type ExportCellKind,
+  type ExportColumnSpec,
+  type ReviewExportDataset,
+  type ReviewExportFormat,
+  type ReviewExportScope,
+} from '@/lib/reviews/review_export_schema'
 
-export type ReviewExportDataset = 'reviews' | 'funnel'
-export type ReviewExportFormat = 'csv_ds' | 'csv_excel_br' | 'json'
-export type ReviewExportScope = 'all' | 'filtered'
+export {
+  getFunnelDatasetColumns,
+  getReviewDatasetColumns,
+  type ExportCellKind,
+  type ExportColumnSpec,
+  type ReviewExportDataset,
+  type ReviewExportFormat,
+  type ReviewExportScope,
+}
 
 export interface CustomerCohortStats {
   ordersCount: number
@@ -139,15 +154,10 @@ export type AgeBracket =
 
 export type SentimentTier = 'Promotor' | 'Neutro' | 'Detrator'
 
-type CellKind = 'string' | 'int' | 'decimal1' | 'decimal2' | 'boolean' | 'datetime'
-
-interface ColumnSpec {
-  key: string
-  kind: CellKind
-}
-
 const BRAZIL_TZ = 'America/Sao_Paulo'
 const MS_PER_DAY = 24 * 60 * 60 * 1000
+const DEV_FALLBACK_HASH_SALT = 'dev-only-lumen3d-analytics-salt'
+let hasWarnedMissingExportSecret = false
 
 const WEEKDAYS_PT: Record<string, string> = {
   Sun: 'Domingo',
@@ -161,12 +171,26 @@ const WEEKDAYS_PT: Record<string, string> = {
 
 /**
  * Gera um identificador anonimizado determinístico e irreversível (LGPD) via HMAC-SHA256.
+ * Em produção, exige REVIEW_EXPORT_HASH_SECRET explicitamente configurada.
  */
 export function anonymizeCustomerId(userId: string): string {
-  const secret =
-    process.env.REVIEW_EXPORT_HASH_SECRET ||
-    process.env.SUPABASE_SECRET_KEY ||
-    'lumen3d-analytics-salt'
+  const configuredSecret = process.env.REVIEW_EXPORT_HASH_SECRET?.trim()
+  let secret: string
+
+  if (configuredSecret) {
+    secret = configuredSecret
+  } else if (process.env.NODE_ENV === 'production') {
+    throw new Error('REVIEW_EXPORT_HASH_SECRET não configurada no ambiente de produção')
+  } else {
+    if (!hasWarnedMissingExportSecret) {
+      hasWarnedMissingExportSecret = true
+      console.warn(
+        '[Review Export] REVIEW_EXPORT_HASH_SECRET ausente; usando salt exclusivo de desenvolvimento local.'
+      )
+    }
+    secret = DEV_FALLBACK_HASH_SALT
+  }
+
   return crypto.createHmac('sha256', secret).update(userId).digest('hex').slice(0, 16)
 }
 
@@ -193,13 +217,18 @@ export function computeDaysDiff(start: Date | null, end: Date | null): number | 
   return roundTo(diffDays, 2)
 }
 
+/**
+ * Percentual do frete sobre o valor total do pedido (0..100).
+ * Contrato confirmado em app/actions/order_actions.ts: Order.totalAmount JÁ inclui Order.shippingCost
+ * (finalTotalDecimal = subtotalDecimal.add(verifiedShippingCost)).
+ */
 export function computeShippingSharePct(
   totalAmountBrl: number,
   shippingCostBrl: number
 ): number | null {
-  const denominator = totalAmountBrl + shippingCostBrl
-  if (denominator <= 0) return null
-  return roundTo((shippingCostBrl / denominator) * 100, 2)
+  if (totalAmountBrl <= 0) return null
+  const pct = (shippingCostBrl / totalAmountBrl) * 100
+  return roundTo(Math.max(0, Math.min(100, pct)), 2)
 }
 
 export function computeCustomerAge(
@@ -370,7 +399,7 @@ function sanitizeFormulaAndEscapeCsv(
 
 function formatCellValue(
   value: unknown,
-  kind: CellKind,
+  kind: ExportCellKind,
   format: 'csv_ds' | 'csv_excel_br'
 ): string {
   if (value === null || value === undefined || value === '') {
@@ -408,7 +437,7 @@ function formatCellValue(
 
 function normalizeJsonRow(
   row: Record<string, unknown>,
-  columns: ColumnSpec[]
+  columns: ExportColumnSpec[]
 ): Record<string, unknown> {
   const normalized: Record<string, unknown> = {}
   for (const col of columns) {
@@ -436,133 +465,6 @@ function normalizeJsonRow(
     }
   }
   return normalized
-}
-
-const PII_COLUMNS: ColumnSpec[] = [
-  { key: 'customer_username', kind: 'string' },
-  { key: 'customer_name', kind: 'string' },
-  { key: 'customer_email', kind: 'string' },
-  { key: 'customer_phone', kind: 'string' },
-]
-
-export function getReviewDatasetColumns(includePii: boolean): ColumnSpec[] {
-  return [
-    // 1) Chaves
-    { key: 'review_id', kind: 'string' },
-    { key: 'order_id', kind: 'string' },
-    { key: 'order_short_id', kind: 'string' },
-    { key: 'order_item_id', kind: 'string' },
-    { key: 'product_id', kind: 'string' },
-    { key: 'product_slug', kind: 'string' },
-    { key: 'variant_id', kind: 'string' },
-    { key: 'customer_hash', kind: 'string' },
-
-    // 2) Avaliação & NLP
-    { key: 'rating', kind: 'decimal1' },
-    { key: 'sentiment_tier', kind: 'string' },
-    { key: 'is_low_rating', kind: 'boolean' },
-    { key: 'comment', kind: 'string' },
-    { key: 'comment_char_count', kind: 'int' },
-    { key: 'comment_word_count', kind: 'int' },
-    { key: 'was_edited', kind: 'boolean' },
-
-    // 3) Tempo & SLAs
-    { key: 'review_created_at', kind: 'datetime' },
-    { key: 'review_updated_at', kind: 'datetime' },
-    { key: 'review_year_month', kind: 'string' },
-    { key: 'review_weekday', kind: 'string' },
-    { key: 'review_hour', kind: 'int' },
-    { key: 'order_created_at', kind: 'datetime' },
-    { key: 'order_delivered_at', kind: 'datetime' },
-    { key: 'days_order_to_delivery', kind: 'decimal2' },
-    { key: 'promised_production_days', kind: 'int' },
-    { key: 'days_delivery_to_review', kind: 'decimal2' },
-
-    // 4) Produto & Impressão 3D
-    { key: 'product_title_snapshot', kind: 'string' },
-    { key: 'product_title_current', kind: 'string' },
-    { key: 'product_category', kind: 'string' },
-    { key: 'variant_sku', kind: 'string' },
-    { key: 'variant_attributes', kind: 'string' },
-    { key: 'fulfillment_mode', kind: 'string' },
-    { key: 'product_weight_grams', kind: 'decimal2' },
-    { key: 'product_dimensions', kind: 'string' },
-    { key: 'item_quantity', kind: 'int' },
-    { key: 'item_unit_price_brl', kind: 'decimal2' },
-    { key: 'item_subtotal_brl', kind: 'decimal2' },
-    { key: 'product_is_archived', kind: 'boolean' },
-
-    // 5) Pedido, Canal & Logística
-    { key: 'sales_channel', kind: 'string' },
-    { key: 'assisted_origin', kind: 'string' },
-    { key: 'order_total_amount_brl', kind: 'decimal2' },
-    { key: 'order_shipping_cost_brl', kind: 'decimal2' },
-    { key: 'shipping_share_pct', kind: 'decimal2' },
-    { key: 'is_local_delivery', kind: 'boolean' },
-    { key: 'customer_city', kind: 'string' },
-    { key: 'customer_state', kind: 'string' },
-    { key: 'customer_cep_prefix', kind: 'string' },
-
-    // 6) Coorte & Demografia (+ PII opcional)
-    { key: 'customer_age_years', kind: 'int' },
-    { key: 'customer_age_bracket', kind: 'string' },
-    { key: 'customer_orders_count', kind: 'int' },
-    { key: 'customer_is_repeat_buyer', kind: 'boolean' },
-    { key: 'customer_ltv_brl', kind: 'decimal2' },
-    ...(includePii ? PII_COLUMNS : []),
-
-    // 7) Curadoria & Funil
-    { key: 'is_visible_storefront', kind: 'boolean' },
-    { key: 'is_featured', kind: 'boolean' },
-    { key: 'has_admin_notes', kind: 'boolean' },
-    { key: 'admin_notes', kind: 'string' },
-    { key: 'was_moderated', kind: 'boolean' },
-    { key: 'moderation_reason', kind: 'string' },
-    { key: 'moderated_at', kind: 'datetime' },
-    { key: 'moderated_by_username', kind: 'string' },
-    { key: 'review_email_sent', kind: 'boolean' },
-    { key: 'review_email_resend_count', kind: 'int' },
-    { key: 'review_prompt_dismissed', kind: 'boolean' },
-  ]
-}
-
-export function getFunnelDatasetColumns(includePii: boolean): ColumnSpec[] {
-  return [
-    { key: 'order_id', kind: 'string' },
-    { key: 'order_short_id', kind: 'string' },
-    { key: 'order_item_id', kind: 'string' },
-    { key: 'product_id', kind: 'string' },
-    { key: 'product_slug', kind: 'string' },
-    { key: 'product_title_snapshot', kind: 'string' },
-    { key: 'product_category', kind: 'string' },
-    { key: 'fulfillment_mode', kind: 'string' },
-    { key: 'item_unit_price_brl', kind: 'decimal2' },
-    { key: 'item_quantity', kind: 'int' },
-    { key: 'sales_channel', kind: 'string' },
-    { key: 'is_local_delivery', kind: 'boolean' },
-    { key: 'order_total_amount_brl', kind: 'decimal2' },
-    { key: 'order_shipping_cost_brl', kind: 'decimal2' },
-    { key: 'customer_city', kind: 'string' },
-    { key: 'customer_state', kind: 'string' },
-    { key: 'customer_cep_prefix', kind: 'string' },
-    { key: 'customer_hash', kind: 'string' },
-    { key: 'customer_age_bracket', kind: 'string' },
-    { key: 'customer_orders_count', kind: 'int' },
-    { key: 'customer_is_repeat_buyer', kind: 'boolean' },
-    { key: 'customer_ltv_brl', kind: 'decimal2' },
-    { key: 'order_created_at', kind: 'datetime' },
-    { key: 'order_delivered_at', kind: 'datetime' },
-    { key: 'days_order_to_delivery', kind: 'decimal2' },
-    { key: 'review_email_sent', kind: 'boolean' },
-    { key: 'review_email_sent_at', kind: 'datetime' },
-    { key: 'review_email_resend_count', kind: 'int' },
-    { key: 'review_prompt_dismissed', kind: 'boolean' },
-    { key: 'has_reviewed', kind: 'boolean' },
-    { key: 'review_id', kind: 'string' },
-    { key: 'rating', kind: 'decimal1' },
-    { key: 'days_delivery_to_review', kind: 'decimal2' },
-    ...(includePii ? PII_COLUMNS : []),
-  ]
 }
 
 export function buildReviewExportRows(
@@ -668,32 +570,32 @@ export function buildReviewExportRows(
       customer_state: geo.state,
       customer_cep_prefix: geo.cepPrefix,
 
-      // 6) Coorte & Demografia
-      customer_age_years: age.years,
+      // 6) Coorte & Demografia (em modo LGPD, apenas faixa etária e métricas agregadas)
       customer_age_bracket: age.bracket,
       customer_orders_count: cohort.ordersCount,
       customer_is_repeat_buyer: cohort.ordersCount > 1,
       customer_ltv_brl: roundTo(cohort.ltvBrl, 2),
 
-      // 7) Curadoria & Funil
+      // 7) Curadoria & Funil (em modo LGPD, apenas flags booleanas e data de moderação)
       is_visible_storefront: !review.isHidden,
       is_featured: review.isFeatured,
       has_admin_notes: Boolean(review.adminNotes?.trim()),
-      admin_notes: review.adminNotes?.trim() || null,
       was_moderated: Boolean(review.moderatedAt),
-      moderation_reason: review.moderationReason?.trim() || null,
       moderated_at: review.moderatedAt,
-      moderated_by_username: review.moderatedByUsername,
       review_email_sent: Boolean(review.order.reviewEmailSentAt),
       review_email_resend_count: review.order.reviewEmailResendCount,
       review_prompt_dismissed: Boolean(review.order.reviewPromptDismissedAt),
     }
 
     if (includePii) {
+      row.customer_age_years = age.years
       row.customer_username = review.user.username
       row.customer_name = review.user.name
       row.customer_email = resolvedEmail
       row.customer_phone = resolvedPhone
+      row.admin_notes = review.adminNotes?.trim() || null
+      row.moderation_reason = review.moderationReason?.trim() || null
+      row.moderated_by_username = review.moderatedByUsername
     }
 
     return row

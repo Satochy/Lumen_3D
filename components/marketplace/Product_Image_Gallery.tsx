@@ -206,6 +206,14 @@ export default function Product_Image_Gallery({
     setIsLightboxOpen(false)
   }, [resetLightboxZoom])
 
+  const handleLightboxBackdropClick = () => {
+    if (hasDraggedRef.current) {
+      hasDraggedRef.current = false
+      return
+    }
+    handleCloseLightbox()
+  }
+
   const getLightboxPanBounds = useCallback(() => {
     const imgEl = lightboxImgRef.current
     if (!imgEl || typeof window === 'undefined') {
@@ -320,7 +328,7 @@ export default function Product_Image_Gallery({
             role="dialog"
             aria-modal="true"
             aria-label={`Visualização ampliada de ${title}`}
-            onClick={handleCloseLightbox}
+            onClick={handleLightboxBackdropClick}
             className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm overflow-hidden flex items-center justify-center p-4 sm:p-8"
           >
             {/* Canto superior esquerdo: pílula contadora */}
