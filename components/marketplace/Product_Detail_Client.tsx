@@ -376,7 +376,7 @@ export default function Product_Detail_Client({
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4 lg:pt-6 pb-12 sm:pb-14 space-y-12 sm:space-y-14">
       {/* Bloco 1: Hero do Produto (Galeria 1:1 + Coluna de compra compacta centralizadas acima da dobra) */}
-      <section className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] gap-8 lg:gap-10 items-center lg:min-h-[calc(100dvh-6.5rem)] pb-8 lg:pb-12 max-w-5xl xl:max-w-[1060px] mx-auto hero-in">
+      <section data-scroll-stage className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] gap-8 lg:gap-10 items-center lg:min-h-[calc(100dvh-6.5rem)] pb-8 lg:pb-12 max-w-5xl xl:max-w-[1060px] mx-auto hero-in">
         {/* Coluna Esquerda: Galeria de Imagens com Zoom e Lightbox */}
         <div className="relative z-30 w-full">
           <Product_Image_Gallery images={validImages} title={product.title} />
@@ -640,6 +640,7 @@ export default function Product_Detail_Client({
       <section
         aria-labelledby="especificacoes-lumen"
         data-reveal
+        data-scroll-stage
         className="pt-10 sm:pt-12 border-t border-slate-800/70 space-y-8"
       >
         <div className="text-center space-y-2 max-w-2xl mx-auto">
@@ -712,6 +713,7 @@ export default function Product_Detail_Client({
         id="avaliacoes"
         aria-labelledby="titulo-avaliacoes"
         data-reveal
+        data-scroll-stage
         className="pt-10 sm:pt-12 border-t border-slate-800/70 space-y-6 scroll-mt-24"
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">

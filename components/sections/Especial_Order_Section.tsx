@@ -3,7 +3,7 @@ import { siteConfig, whatsappQuoteMessage } from '@/lib/config'
 
 export default function Especial_Order_Section() {
   return (
-    <section data-reveal id="orcamento" className="py-16 bg-[#03050c] border-t border-cyan-950">
+    <section data-reveal data-scroll-stage id="orcamento" className="py-16 bg-[#03050c] border-t border-cyan-950 [contain:layout_style]">
       <div className="max-w-4xl mx-auto px-4 sm:px-6">
         <div className="bg-[#0a0e1a] border border-cyan-950 rounded-3xl p-8 max-[380px]:p-5 md:p-12 space-y-8 relative overflow-hidden">
           

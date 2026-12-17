@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Box, Check, Clock, ShoppingCart } from 'lucide-react'
 import { useCart } from '@/context/Cart_Context'
 import { formatCurrency } from '@/lib/format_currency'
+import { navigateWithPublicViewTransition } from '@/lib/motion/view_transition'
 import Wishlist_Button from '@/components/wishlist/Wishlist_Button'
 
 interface ProductProps {
@@ -46,6 +47,7 @@ export default function Product_Card({
   const router = useRouter()
   const { addItem } = useCart()
   const [justAdded, setJustAdded] = useState(false)
+  const imageContainerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!justAdded) return
@@ -91,13 +93,30 @@ export default function Product_Card({
     setJustAdded(true)
   }
 
+  const handleCardClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return
+    }
+    const target = e.target as HTMLElement | null
+    if (target?.closest('a, button, input, textarea, select, label')) {
+      return
+    }
+    navigateWithPublicViewTransition(
+      detailHref,
+      () => router.push(detailHref),
+      imageContainerRef.current
+    )
+  }
+
   return (
     <article
-      onClick={() => router.push(detailHref)}
+      onClick={handleCardClick}
       className="hover-btn-bounce bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 hover:bg-[#0c1222] hover:shadow-xl hover:shadow-cyan-500/10 rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-300 group cursor-pointer h-full"
     >
       {/* Mídia do Produto + Badges Reais */}
       <div
+        ref={imageContainerRef}
+        data-vt-product-image
         className={`relative w-full bg-[#050811] border-b border-slate-800/70 overflow-hidden flex flex-col items-center justify-center ${
           compact ? 'aspect-[5/4]' : 'aspect-square'
         }`}

@@ -29,7 +29,7 @@ export default function Feedbacks_Section({ reviews = MOCK_REVIEWS }: FeedbacksS
   const formattedAverage = averageRating.toFixed(1).replace('.', ',')
 
   return (
-    <section data-reveal className="py-20 bg-[#04060d] border-t border-cyan-950">
+    <section data-reveal data-scroll-stage className="py-20 bg-[#04060d] border-t border-cyan-950 [contain:layout_style]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-12">
         {/* Cabeçalho */}
         <div className="text-center space-y-3 max-w-xl mx-auto">

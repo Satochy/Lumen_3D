@@ -830,14 +830,15 @@
   /* ------------------------------------------------------------------------
      11. FALLBACK UNIFORME PARA NAVEGADORES SEM VIEW TRANSITIONS API
      (Quando há suporte, AdminThemeProvider injeta e limpa dinamicamente o
-      cross-dissolve unificado de ::view-transition-old/new(root) em 480ms.)
+      cross-dissolve unificado de ::view-transition-old/new(root) em 580ms.)
      ------------------------------------------------------------------------ */
   html.admin-theme-transitioning,
   html.admin-theme-transitioning *,
   html.admin-theme-transitioning *::before,
   html.admin-theme-transitioning *::after {
     transition-property: background-color, color, border-color, box-shadow, fill, stroke !important;
-    transition-duration: 360ms !important;
-    transition-timing-function: cubic-bezier(0.45, 0, 0.55, 1) !important;
+    transition-duration: 520ms !important;
+    transition-delay: 0ms !important;
+    transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1) !important;
   }
 }

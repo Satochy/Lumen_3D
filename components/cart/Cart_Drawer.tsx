@@ -218,7 +218,7 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
               </button>
             </div>
 
-            <div className="mt-6 flex-1 overflow-y-auto space-y-5 pr-1">
+            <div data-lenis-prevent className="mt-6 flex-1 overflow-y-auto space-y-5 pr-1">
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
                   Informe seu CEP
@@ -316,7 +316,7 @@ export default function Cart_Drawer({ isOpen, onClose }: CartDrawerProps) {
               </button>
             </div>
 
-            <div className="mt-4 flex-1 overflow-y-auto space-y-3 pr-1">
+            <div data-lenis-prevent className="mt-4 flex-1 overflow-y-auto space-y-3 pr-1">
               {cart.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-center space-y-3 opacity-60">
                   <span className="text-4xl">🛍️</span>

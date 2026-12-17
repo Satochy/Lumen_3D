@@ -154,9 +154,11 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
       <Header
         user={user}
         logoHref="/"
+        logoVariant="lettering"
+        wide
         actions={<Header_Shop_Actions userId={user?.id ?? null} />}
       >
-        <div className="hidden md:flex flex-1 max-w-md lg:max-w-lg mx-4 lg:mx-8">
+        <div className="hidden md:flex flex-1 min-w-0 max-w-3xl mx-2 lg:mx-6">
           <Marketplace_Search_Bar />
         </div>
       </Header>

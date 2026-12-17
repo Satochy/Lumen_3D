@@ -444,7 +444,7 @@ export default function Product_Image_Gallery({
                 }
               : undefined
           }
-          className={`aspect-square w-full relative overflow-hidden rounded-2xl bg-[#0a0e1a] border border-slate-800/80 shadow-2xl shadow-black/40 ${
+          className={`vt-product-hero aspect-square w-full relative overflow-hidden rounded-2xl bg-[#0a0e1a] border border-slate-800/80 shadow-2xl shadow-black/40 ${
             hasImages ? 'cursor-zoom-in' : ''
           }`}
         >

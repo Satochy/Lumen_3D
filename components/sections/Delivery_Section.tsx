@@ -4,12 +4,12 @@ import Delivery_Check_Trigger from './Delivery_Check_Trigger';
 
 export default function Delivery_Section() {
   return (
-    <section data-reveal className="py-16 md:py-20 border-t border-cyan-950/80 bg-[#060913] relative overflow-hidden">
+    <section data-reveal data-scroll-stage className="py-16 md:py-20 border-t border-cyan-950/80 bg-[#060913] relative overflow-hidden [contain:layout_style]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
-        <div className="relative bg-[#0a0e1a]/90 border border-cyan-500/30 rounded-3xl p-6 sm:p-8 md:p-12 shadow-2xl shadow-cyan-950/40 backdrop-blur-xl">
+        <div className="relative bg-[#0a0e1a]/92 border border-cyan-500/30 rounded-3xl p-6 sm:p-8 md:p-12 shadow-2xl shadow-cyan-950/40">
           
           {/* Elemento luminoso de fundo */}
-          <div className="absolute -bottom-20 -left-20 w-96 h-96 bg-cyan-500/10 blur-[130px] pointer-events-none rounded-full" />
+          <div className="absolute -bottom-20 -left-20 w-96 h-96 bg-[radial-gradient(circle_at_center,rgba(34,211,238,0.14)_0%,rgba(34,211,238,0.04)_42%,transparent_72%)] pointer-events-none rounded-full" />
 
           {/* Cantoneiras Estilo Lúmen 3D */}
           <div className="absolute top-4 left-4 w-5 h-5 border-t-2 border-l-2 border-cyan-400 pointer-events-none" />

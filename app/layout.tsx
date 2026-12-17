@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import Scroll_Reveal from '@/components/Scroll_Reveal'
+import Public_Motion_Provider from '@/components/motion/Public_Motion_Provider'
 import { CartProvider } from '@/context/Cart_Context'
 import { WishlistProvider } from '@/context/Wishlist_Context'
 import Review_Prompt_Manager from '@/components/reviews/Review_Prompt_Manager'
@@ -31,6 +32,7 @@ export default function RootLayout({
       <body className="antialiased bg-[#050811] text-slate-100 overflow-x-hidden max-w-full w-full">
         <CartProvider>
           <WishlistProvider>
+            <Public_Motion_Provider />
             <Scroll_Reveal />
             <Review_Prompt_Manager />
             {children}

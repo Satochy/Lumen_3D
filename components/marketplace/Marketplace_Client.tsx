@@ -29,6 +29,7 @@ import {
   type MarketplaceCategory,
 } from '@/lib/marketplace_categories'
 import { siteConfig, whatsappLink } from '@/lib/config'
+import { runViewTransition } from '@/lib/motion/view_transition'
 import { MOCK_REVIEWS, type PublicReviewItem } from '@/lib/reviews/review_service'
 import Star_Rating from '@/components/reviews/Star_Rating'
 import Marketplace_Banner_Slot from './Marketplace_Banner_Slot'
@@ -344,30 +345,36 @@ export default function Marketplace_Client({
   const hasFeedbacksOverflow = canScrollFeedbacksLeft || canScrollFeedbacksRight
 
   const handleSelectCategory = (categoryKey: string | null) => {
-    setSelectedCategory(categoryKey)
-    setOpenDropdown(null)
+    runViewTransition(() => {
+      setSelectedCategory(categoryKey)
+      setOpenDropdown(null)
+    })
     scrollToCatalog()
   }
 
   const handleSelectCatalogCategory = (categoryKey: string | null) => {
-    setSelectedCategory(categoryKey)
-    setOpenDropdown(null)
+    runViewTransition(() => {
+      setSelectedCategory(categoryKey)
+      setOpenDropdown(null)
+    })
   }
 
   const handleSelectCatalogSort = (sort: SortOption) => {
-    setSortBy(sort)
-    setOpenDropdown(null)
-    if (sort === 'best_sellers') {
-      setActiveNavTab('best_sellers')
-    } else if (activeNavTab === 'best_sellers' || activeNavTab === 'newest') {
-      setActiveNavTab(
-        availability === 'ready'
-          ? 'ready'
-          : availability === 'mto'
-            ? 'made_to_order'
-            : 'all'
-      )
-    }
+    runViewTransition(() => {
+      setSortBy(sort)
+      setOpenDropdown(null)
+      if (sort === 'best_sellers') {
+        setActiveNavTab('best_sellers')
+      } else if (activeNavTab === 'best_sellers' || activeNavTab === 'newest') {
+        setActiveNavTab(
+          availability === 'ready'
+            ? 'ready'
+            : availability === 'mto'
+              ? 'made_to_order'
+              : 'all'
+        )
+      }
+    })
   }
 
   const handleSubbarTodos = () => {
@@ -386,8 +393,10 @@ export default function Marketplace_Client({
   }
 
   const handleSubbarSort = (sort: 'newest' | 'best_sellers') => {
-    setActiveNavTab(sort)
-    setSortBy(sort)
+    runViewTransition(() => {
+      setActiveNavTab(sort)
+      setSortBy(sort)
+    })
     scrollToCatalog()
   }
 
@@ -614,7 +623,7 @@ export default function Marketplace_Client({
       {/* Conteúdo Principal da Vitrine */}
       <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-12 sm:space-y-14">
         {/* 1. Hero Banner (Slots Reservados para Arte) */}
-        <section aria-label="Destaques principais" className="hero-in">
+        <section aria-label="Destaques principais" data-scroll-stage className="hero-in">
           <div
             onMouseEnter={() => setIsHeroPaused(true)}
             onMouseLeave={() => setIsHeroPaused(false)}
@@ -766,7 +775,7 @@ export default function Marketplace_Client({
 
         {/* 3. Seção "Destaques para Você" (Carrossel Horizontal) */}
         {featuredProducts.length > 0 && (
-          <section id="destaques-marketplace" data-reveal className="scroll-mt-24 space-y-5">
+          <section id="destaques-marketplace" data-reveal data-scroll-stage className="scroll-mt-24 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-400 mb-1">
@@ -847,7 +856,7 @@ export default function Marketplace_Client({
         </section>
 
         {/* 5. Seção de Prova Social */}
-        <section aria-label="Depoimentos de clientes" data-reveal className="space-y-6 pt-2">
+        <section aria-label="Depoimentos de clientes" data-reveal data-scroll-stage className="space-y-6 pt-2">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-400 block mb-1">
@@ -991,6 +1000,7 @@ export default function Marketplace_Client({
           id="projeto-sob-medida"
           aria-label="Projetos 3D sob medida"
           data-reveal
+          data-scroll-stage
           className="scroll-mt-24"
         >
           <div className="relative overflow-hidden bg-gradient-to-r from-cyan-950/60 via-[#0a1324] to-[#0a0e1a] border border-cyan-800/40 hover:border-cyan-500/40 rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 transition-colors">

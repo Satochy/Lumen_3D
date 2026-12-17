@@ -49,7 +49,7 @@ export default function Marketplace_Search_Bar({
     <form
       role="search"
       onSubmit={handleSubmit}
-      className={`w-full rounded-full bg-slate-950/90 border border-slate-800/90 hover:border-slate-700 focus-within:border-cyan-500/60 focus-within:shadow-[0_0_0_3px_rgba(6,182,212,0.12)] p-1 pl-4 sm:pl-5 flex items-center gap-2 transition ${className}`}
+      className={`w-full min-w-0 rounded-full bg-slate-950/90 border border-slate-800/90 hover:border-slate-700 focus-within:border-cyan-500/60 focus-within:shadow-[0_0_0_3px_rgba(6,182,212,0.12)] p-1 pl-4 sm:pl-5 flex items-center gap-2 transition ${className}`}
     >
       <input
         ref={inputRef}

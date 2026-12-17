@@ -3,11 +3,11 @@ import { Sparkles, Printer, Disc, ArrowUpRight } from 'lucide-react'
 
 export default function Hero_Section() {
   return (
-    <section id="hero" data-reveal className="py-12 md:py-12 relative overflow-hidden">
-      <div className="absolute top-0 right-1/4 w-96 h-96 bg-cyan-500/10 blur-[120px] pointer-events-none rounded-full" />
+    <section id="hero" data-reveal data-scroll-stage className="py-12 md:py-12 relative overflow-hidden [contain:layout_style]">
+      <div className="absolute top-0 right-1/4 w-96 h-96 bg-[radial-gradient(circle_at_center,rgba(34,211,238,0.14)_0%,rgba(34,211,238,0.04)_42%,transparent_72%)] pointer-events-none rounded-full" />
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6">
-        <div className="relative bg-[#0a0e1a]/80 border border-cyan-950/60 rounded-3xl p-8 max-[380px]:p-6 md:p-12 backdrop-blur-xl">
+        <div className="relative bg-[#0a0e1a]/92 border border-cyan-950/60 rounded-3xl p-8 max-[380px]:p-6 md:p-12">
           
           <div className="absolute top-4 left-4 w-6 h-6 max-[380px]:top-2 max-[380px]:left-2 max-[380px]:w-4 max-[380px]:h-4 border-t-2 border-l-2 border-cyan-500/80" />
           <div className="absolute bottom-4 right-4 w-6 h-6 max-[380px]:bottom-2 max-[380px]:right-2 max-[380px]:w-4 max-[380px]:h-4 border-b-2 border-r-2 border-cyan-500/80" />

@@ -25,11 +25,14 @@ export interface AdminThemeContextValue {
   mounted: boolean
 }
 
+interface ViewTransitionLike {
+  ready: Promise<void>
+  finished: Promise<void>
+  skipTransition?: () => void
+}
+
 type DocumentWithViewTransition = Document & {
-  startViewTransition?: (updateCallback: () => void) => {
-    ready: Promise<void>
-    finished: Promise<void>
-  }
+  startViewTransition?: (updateCallback: () => void) => ViewTransitionLike
 }
 
 const STORAGE_KEY = 'lumen3d_admin_theme'
@@ -37,11 +40,18 @@ const THEME_ATTR = 'data-admin-theme'
 const VT_CLASS = 'admin-theme-vt'
 const VT_STYLE_ID = 'lumen-admin-vt-style'
 const FALLBACK_TRANSITION_CLASS = 'admin-theme-transitioning'
+const FALLBACK_TRANSITION_MS = 560
 
-// Regras bare de ::view-transition-* injetadas SOMENTE durante os 480ms da troca no Admin:
+// Regras bare de ::view-transition-* injetadas SOMENTE durante os 580ms da troca no Admin:
 // no Chromium, seletores compostos como `html.classe::view-transition-new(root)` não casam,
 // o que fazia o navegador cair no crossfade padrão com `mix-blend-mode: plus-lighter` (250ms).
+// Mantemos `view-transition-name: root` no <html> e desativamos em todos os descendentes (*)
+// para garantir um único snapshot unificado de toda a página sem subcamadas fora de sincronia.
 const VT_STYLE_CSS = `
+html.${VT_CLASS} {
+  view-transition-name: root !important;
+}
+
 html.${VT_CLASS},
 html.${VT_CLASS} *,
 html.${VT_CLASS} *::before,
@@ -50,9 +60,15 @@ html.${VT_CLASS} *::after {
   animation: none !important;
 }
 
+html.${VT_CLASS} *,
+html.${VT_CLASS} *::before,
+html.${VT_CLASS} *::after {
+  view-transition-name: none !important;
+}
+
 ::view-transition-group(root) {
-  animation-duration: 480ms;
-  animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  animation-duration: 580ms;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 ::view-transition-old(root) {
@@ -62,7 +78,7 @@ html.${VT_CLASS} *::after {
 }
 
 ::view-transition-new(root) {
-  animation: lumen-admin-theme-dissolve 480ms cubic-bezier(0.45, 0, 0.55, 1) both !important;
+  animation: lumen-admin-theme-dissolve 580ms cubic-bezier(0.65, 0, 0.35, 1) both !important;
   mix-blend-mode: normal !important;
   z-index: 2;
 }
@@ -109,6 +125,14 @@ function readStoredTheme(): AdminTheme {
     return raw === 'light' ? 'light' : 'dark'
   } catch {
     return 'dark'
+  }
+}
+
+function persistStoredTheme(theme: AdminTheme) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, theme)
+  } catch {
+    // Ignora erro de quota ou modo privado restrito
   }
 }
 
@@ -162,6 +186,7 @@ const AdminThemeContext = createContext<AdminThemeContextValue | null>(null)
 
 export function AdminThemeProvider({ children }: { children: React.ReactNode }) {
   const fallbackTimerRef = useRef<number | null>(null)
+  const activeTransitionRef = useRef<ViewTransitionLike | null>(null)
   const vtSeqRef = useRef(0)
 
   const theme = useSyncExternalStore(
@@ -182,33 +207,39 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
       const safeTheme: AdminTheme = nextTheme === 'light' ? 'light' : 'dark'
       const currentTheme = readStoredTheme()
 
-      try {
-        window.localStorage.setItem(STORAGE_KEY, safeTheme)
-      } catch {
-        // Ignora erro de quota ou modo privado restrito
-      }
-
       if (currentTheme === safeTheme) {
+        persistStoredTheme(safeTheme)
         applyThemeAttribute(safeTheme)
         emitThemeChange()
         return
       }
 
-      const prefersReducedMotion =
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-
       const doc = document as DocumentWithViewTransition
 
-      // Caminho A: Cross-dissolve unificado via View Transitions API (100% sincronizado na GPU)
-      if (!prefersReducedMotion && typeof doc.startViewTransition === 'function') {
+      // Caminho A: Cross-dissolve unificado via View Transitions API (sempre ativo quando suportado)
+      if (typeof doc.startViewTransition === 'function') {
+        if (activeTransitionRef.current) {
+          try {
+            activeTransitionRef.current.skipTransition?.()
+          } catch {
+            // Ignora caso a transição anterior já tenha sido concluída
+          }
+          activeTransitionRef.current = null
+        }
+
         const seq = ++vtSeqRef.current
         mountViewTransitionStyle()
         document.documentElement.classList.add(VT_CLASS)
         // Força recálculo de estilo antes da captura para congelar todas as transições CSS individuais
         void document.documentElement.offsetHeight
 
+        let transition: ViewTransitionLike | null = null
+        let callbackExecuted = false
+
         const cleanupVt = () => {
+          if (transition && activeTransitionRef.current === transition) {
+            activeTransitionRef.current = null
+          }
           if (vtSeqRef.current === seq) {
             document.documentElement.classList.remove(VT_CLASS)
             unmountViewTransitionStyle()
@@ -216,39 +247,40 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
         }
 
         try {
-          const transition = doc.startViewTransition(() => {
+          transition = doc.startViewTransition(() => {
+            callbackExecuted = true
+            persistStoredTheme(safeTheme)
             applyThemeAttribute(safeTheme)
             flushSync(() => {
               emitThemeChange()
             })
           })
 
+          activeTransitionRef.current = transition
+          transition.ready.catch(() => {})
           transition.finished.catch(() => {}).finally(cleanupVt)
           return
         } catch {
           cleanupVt()
+          if (callbackExecuted) {
+            return
+          }
         }
       }
 
-      // Caminho B: Fallback uniforme para navegadores sem View Transitions API
-      if (!prefersReducedMotion) {
-        if (fallbackTimerRef.current !== null) {
-          window.clearTimeout(fallbackTimerRef.current)
-        }
-        document.documentElement.classList.add(FALLBACK_TRANSITION_CLASS)
-        applyThemeAttribute(safeTheme)
-        emitThemeChange()
-
-        fallbackTimerRef.current = window.setTimeout(() => {
-          document.documentElement.classList.remove(FALLBACK_TRANSITION_CLASS)
-          fallbackTimerRef.current = null
-        }, 400)
-        return
+      // Caminho B: Fallback uniforme sincronizado para navegadores sem View Transitions API
+      if (fallbackTimerRef.current !== null) {
+        window.clearTimeout(fallbackTimerRef.current)
       }
-
-      // Caminho C: Respeita prefers-reduced-motion com troca instantânea
+      document.documentElement.classList.add(FALLBACK_TRANSITION_CLASS)
+      persistStoredTheme(safeTheme)
       applyThemeAttribute(safeTheme)
       emitThemeChange()
+
+      fallbackTimerRef.current = window.setTimeout(() => {
+        document.documentElement.classList.remove(FALLBACK_TRANSITION_CLASS)
+        fallbackTimerRef.current = null
+      }, FALLBACK_TRANSITION_MS)
     },
     []
   )
@@ -269,6 +301,14 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
   // Limpeza estrita na desmontagem: garante zero vazamento ao sair de /admin/*
   useEffect(() => {
     return () => {
+      if (activeTransitionRef.current) {
+        try {
+          activeTransitionRef.current.skipTransition?.()
+        } catch {
+          // Ignora caso a transição já tenha sido encerrada
+        }
+        activeTransitionRef.current = null
+      }
       if (fallbackTimerRef.current !== null) {
         window.clearTimeout(fallbackTimerRef.current)
         fallbackTimerRef.current = null

@@ -62,10 +62,24 @@ export default function Scroll_Reveal() {
 
     scanAndObserve()
 
-    const mutationObserver = new MutationObserver(() => scanAndObserve())
+    let scanTimerId: number | null = null
+    const scheduleScan = () => {
+      if (scanTimerId !== null) {
+        window.clearTimeout(scanTimerId)
+      }
+      scanTimerId = window.setTimeout(() => {
+        scanTimerId = null
+        scanAndObserve()
+      }, 120)
+    }
+
+    const mutationObserver = new MutationObserver(scheduleScan)
     mutationObserver.observe(document.body, { childList: true, subtree: true })
 
     return () => {
+      if (scanTimerId !== null) {
+        window.clearTimeout(scanTimerId)
+      }
       mutationObserver.disconnect()
       io.disconnect()
     }

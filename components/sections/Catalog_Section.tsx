@@ -27,8 +27,9 @@ export default function Catalog_Section({ products }: CatalogSectionProps) {
   return (
     <section
       data-reveal
+      data-scroll-stage
       id="catalogo"
-      className="py-16 max-w-6xl mx-auto px-4 sm:px-6 w-full space-y-8"
+      className="py-16 max-w-7xl mx-auto px-4 sm:px-6 w-full space-y-8"
     >
       {/* Cabeçalho da Seção */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-cyan-950 pb-6">
@@ -49,7 +50,7 @@ export default function Catalog_Section({ products }: CatalogSectionProps) {
         </div>
       ) : (
         <div className="space-y-8">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {products.slice(0, 8).map((product, index) => (
               <div
                 key={product.id}
@@ -60,7 +61,6 @@ export default function Catalog_Section({ products }: CatalogSectionProps) {
                 <Product_Card
                   product={product}
                   priority={index < 4}
-                  compact
                   cartButtonLabel="+ Carrinho"
                   redirectAfterAddToCart="/marketplace"
                 />
