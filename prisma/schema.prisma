@@ -124,9 +124,10 @@ model User {
   questions      Question[]
   addresses      Address[]
   paymentMethods PaymentMethod[]
-  wishlistItems    WishlistItem[]
-  reviews          ProductReview[] @relation("UserReviews")
-  moderatedReviews ProductReview[] @relation("ModeratedReviews")
+  wishlistItems         WishlistItem[]
+  reviews               ProductReview[]        @relation("UserReviews")
+  moderatedReviews      ProductReview[]        @relation("ModeratedReviews")
+  profileChangeRequests ProfileChangeRequest[]
 
   @@map("users")
 }
@@ -485,4 +486,39 @@ model ProductReview {
   @@index([orderId])
   @@index([createdAt])
   @@map("product_reviews")
+}
+
+enum SensitiveProfileField {
+  NAME
+  EMAIL
+  BIRTH_DATE
+  PHONE
+  CPF
+}
+
+enum ProfileChangeStatus {
+  PENDING
+  APPROVED
+  EXPIRED
+  CANCELLED
+}
+
+model ProfileChangeRequest {
+  id          String                @id @default(uuid())
+  userId      String
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  field       SensitiveProfileField
+  oldValue    String?               @db.Text
+  newValue    String                @db.Text
+  codeHash    String
+  attempts    Int                   @default(0)
+  maxAttempts Int                   @default(5)
+  status      ProfileChangeStatus   @default(PENDING)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime              @default(now())
+
+  @@index([userId, status, expiresAt])
+  @@index([userId, field, status])
+  @@map("profile_change_requests")
 }

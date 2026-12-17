@@ -5,6 +5,8 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { signIn, signUp, requestPasswordReset } from '@/app/actions/auth_actions'
+import Terms_Of_Use_Modal from '@/components/legal/Terms_Of_Use_Modal'
+import Terms_Of_Use_Trigger from '@/components/legal/Terms_Of_Use_Trigger'
 import { Mail, Lock, User, AtSign, Sparkles, ArrowLeft, Eye, EyeOff, KeyRound } from 'lucide-react'
 
 interface AuthCardProps {
@@ -22,6 +24,8 @@ export default function Auth_Card({ initialMode = 'login' }: AuthCardProps) {
   const [isForgotPassword, setIsForgotPassword] = useState(false)
   const [showLoginPassword, setShowLoginPassword] = useState(false)
   const [showRegisterPassword, setShowRegisterPassword] = useState(false)
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [isTermsModalOpen, setIsTermsModalOpen] = useState(false)
 
   const [loginState, loginAction, isLoginPending] = useActionState(signIn, { error: '' })
   const [registerState, registerAction, isRegisterPending] = useActionState(signUp, { error: '' })
@@ -71,7 +75,7 @@ export default function Auth_Card({ initialMode = 'login' }: AuthCardProps) {
       </div>
 
       {/* Container Principal Estilo Vídeo (Sliding Double-Panel) */}
-      <div className="relative w-full max-w-[920px] min-h-[580px] bg-[#0a0e1a]/95 border border-cyan-950/70 rounded-[32px] shadow-[0_25px_70px_-15px_rgba(0,216,255,0.14)] overflow-hidden backdrop-blur-xl">
+      <div className="relative w-full max-w-[920px] min-h-[610px] bg-[#0a0e1a]/95 border border-cyan-950/70 rounded-[32px] shadow-[0_25px_70px_-15px_rgba(0,216,255,0.14)] overflow-hidden backdrop-blur-xl">
         {/* Cantoneiras técnicas sutis da identidade Lúmen 3D */}
         <div className="absolute top-4 left-4 w-4 h-4 border-t-2 border-l-2 border-cyan-500/40 pointer-events-none z-30" />
         <div className="absolute bottom-4 right-4 w-4 h-4 border-b-2 border-r-2 border-cyan-500/40 pointer-events-none z-30" />
@@ -80,7 +84,7 @@ export default function Auth_Card({ initialMode = 'login' }: AuthCardProps) {
             FORMULÁRIO 1: CRIAR CONTA (Desliza para a metade direita quando ativo)
            ===================================================================== */}
         <div
-          className={`w-full md:w-1/2 md:absolute md:top-0 md:left-0 md:h-full flex flex-col justify-center px-7 sm:px-11 py-10 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`w-full md:w-1/2 md:absolute md:top-0 md:left-0 md:h-full flex flex-col justify-center px-7 sm:px-11 py-7 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             isSignUp
               ? 'block md:translate-x-full opacity-100 z-20'
               : 'hidden md:flex md:translate-x-0 opacity-0 pointer-events-none z-10'
@@ -165,6 +169,26 @@ export default function Auth_Card({ initialMode = 'login' }: AuthCardProps) {
               >
                 {showRegisterPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pt-0.5">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-300 hover:text-white cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  name="acceptedTerms"
+                  checked={acceptedTerms}
+                  onChange={(e) => setAcceptedTerms(e.target.checked)}
+                  required
+                  aria-label="Li e concordo com os Termos de Uso"
+                  className="w-3.5 h-3.5 rounded border-slate-700 bg-slate-950 accent-cyan-500 cursor-pointer"
+                />
+                <span>Li e concordo com os Termos de Uso</span>
+              </label>
+
+              <Terms_Of_Use_Trigger
+                label="Termos de Uso"
+                onClick={() => setIsTermsModalOpen(true)}
+              />
             </div>
 
             <button
@@ -474,6 +498,15 @@ export default function Auth_Card({ initialMode = 'login' }: AuthCardProps) {
           </div>
         </div>
       </div>
+      {/* Modal reutilizável dos Termos de Uso (com aceite direto no cadastro) */}
+      <Terms_Of_Use_Modal
+        isOpen={isTermsModalOpen}
+        onClose={() => setIsTermsModalOpen(false)}
+        onAccept={() => {
+          setAcceptedTerms(true)
+          setIsTermsModalOpen(false)
+        }}
+      />
     </div>
   )
 }

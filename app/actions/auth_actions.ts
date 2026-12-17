@@ -18,6 +18,9 @@ const signUpSchema = z.object({
   username: z.string().trim().min(3, 'O username deve ter pelo menos 3 caracteres.'),
   email: z.string().email('E-mail inválido.'),
   password: z.string().min(8, 'A senha deve ter pelo menos 8 caracteres.'),
+  acceptedTerms: z.boolean().refine((value) => value === true, {
+    message: 'Você precisa concordar com os Termos de Uso para criar sua conta.',
+  }),
 })
 
 const resetRequestSchema = z.object({
@@ -34,7 +37,7 @@ const updatePasswordSchema = z
     path: ['confirmPassword'],
   })
 
-export async function signIn(_prevState: any, formData: FormData) {
+export async function signIn(_prevState: { error: string }, formData: FormData) {
   const raw = {
     email: formData.get('email'),
     password: formData.get('password'),
@@ -74,12 +77,20 @@ export async function signIn(_prevState: any, formData: FormData) {
   redirect(safeRedirect)
 }
 
-export async function signUp(_prevState: any, formData: FormData) {
+export async function signUp(_prevState: { error: string }, formData: FormData) {
+  const acceptedTermsRaw = formData.get('acceptedTerms')
+  const acceptedTerms = acceptedTermsRaw === 'on' || acceptedTermsRaw === 'true'
+
+  if (!acceptedTerms) {
+    return { error: 'Você precisa concordar com os Termos de Uso para criar sua conta.' }
+  }
+
   const raw = {
     name: formData.get('name'),
     username: formData.get('username'),
     email: formData.get('email'),
     password: formData.get('password'),
+    acceptedTerms,
   }
 
   const result = signUpSchema.safeParse(raw)
