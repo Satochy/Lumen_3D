@@ -5,6 +5,12 @@ import { Prisma } from '@prisma/client'
 import { z } from 'zod'
 import { getCurrentUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import {
+  checkRateLimit,
+  formatRetryMessage,
+  RATE_LIMIT_POLICIES,
+} from '@/lib/security/rate_limit'
+import { recordSecurityAuditLog } from '@/lib/security/audit_log'
 
 export interface SerializedUserReview {
   id: string
@@ -99,6 +105,23 @@ export async function upsertProductReviewAction(
     }
   }
 
+  const reviewRateLimit = await checkRateLimit({
+    ...RATE_LIMIT_POLICIES.REVIEW_UPSERT,
+    identifier: user.id,
+  })
+  if (!reviewRateLimit.allowed) {
+    await recordSecurityAuditLog({
+      action: 'RATE_LIMIT_BLOCKED',
+      userId: user.id,
+      targetType: 'ProductReview',
+      metadata: { scope: RATE_LIMIT_POLICIES.REVIEW_UPSERT.scope },
+    })
+    return {
+      success: false,
+      error: formatRetryMessage(reviewRateLimit.retryAfterSeconds),
+    }
+  }
+
   const parsed = upsertReviewSchema.safeParse(rawInput)
   if (!parsed.success) {
     return {
@@ -167,6 +190,18 @@ export async function upsertProductReviewAction(
         comment,
         orderId,
         orderItemId: resolvedOrderItemId,
+      },
+    })
+
+    await recordSecurityAuditLog({
+      action: 'REVIEW_UPSERTED',
+      userId: user.id,
+      targetType: 'ProductReview',
+      targetId: saved.id,
+      metadata: {
+        productId,
+        orderId,
+        rating: Number(saved.rating),
       },
     })
 

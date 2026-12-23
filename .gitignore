@@ -49,3 +49,7 @@ next-env.d.ts
 # editor configs (opcional: ignora configurações locais do VS Code, mantendo apenas extensões recomendadas se houver)
 .vscode/*
 !.vscode/extensions.json
+
+# auditorias do git
+.diff
+.patch

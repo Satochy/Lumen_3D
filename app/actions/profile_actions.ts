@@ -20,6 +20,13 @@ import {
   verifyProfileChangeCode,
 } from '@/lib/profile/profile_change_crypto'
 import { sendProfileChangeCodeEmail } from '@/lib/email/profile_change_email'
+import {
+  checkRateLimit,
+  formatRetryMessage,
+  RATE_LIMIT_DEGRADED_MESSAGE,
+  RATE_LIMIT_POLICIES,
+} from '@/lib/security/rate_limit'
+import { recordSecurityAuditLog } from '@/lib/security/audit_log'
 
 export type ActionResponse<T = undefined> = {
   success: boolean
@@ -364,6 +371,29 @@ export async function requestSensitiveFieldChangeAction(input: {
 
   const { field, newValue } = parsed.data
 
+  const otpRequestLimit = await checkRateLimit({
+    ...RATE_LIMIT_POLICIES.PROFILE_OTP_REQUEST,
+    identifier: sessionUser.id,
+  })
+  if (!otpRequestLimit.allowed) {
+    if (otpRequestLimit.degraded) {
+      return { success: false, error: RATE_LIMIT_DEGRADED_MESSAGE }
+    }
+    await recordSecurityAuditLog({
+      action: 'RATE_LIMIT_BLOCKED',
+      userId: sessionUser.id,
+      targetType: 'ProfileChangeRequest',
+      metadata: {
+        scope: RATE_LIMIT_POLICIES.PROFILE_OTP_REQUEST.scope,
+        field,
+      },
+    })
+    return {
+      success: false,
+      error: formatRetryMessage(otpRequestLimit.retryAfterSeconds),
+    }
+  }
+
   const dbUser = await prisma.user.findUnique({
     where: { id: sessionUser.id },
     select: {
@@ -536,6 +566,14 @@ export async function requestSensitiveFieldChangeAction(input: {
     }
   }
 
+  await recordSecurityAuditLog({
+    action: 'PROFILE_SENSITIVE_CHANGE_REQUESTED',
+    userId: dbUser.id,
+    targetType: 'ProfileChangeRequest',
+    targetId: createdRequest.id,
+    metadata: { field },
+  })
+
   return {
     success: true,
     data: {
@@ -572,6 +610,27 @@ export async function confirmSensitiveFieldChangeAction(input: {
   }
 
   const { requestId, code } = parsed.data
+
+  const otpConfirmLimit = await checkRateLimit({
+    ...RATE_LIMIT_POLICIES.PROFILE_OTP_CONFIRM,
+    identifier: sessionUser.id,
+  })
+  if (!otpConfirmLimit.allowed) {
+    if (otpConfirmLimit.degraded) {
+      return { success: false, error: RATE_LIMIT_DEGRADED_MESSAGE }
+    }
+    await recordSecurityAuditLog({
+      action: 'RATE_LIMIT_BLOCKED',
+      userId: sessionUser.id,
+      targetType: 'ProfileChangeRequest',
+      targetId: requestId,
+      metadata: { scope: RATE_LIMIT_POLICIES.PROFILE_OTP_CONFIRM.scope },
+    })
+    return {
+      success: false,
+      error: formatRetryMessage(otpConfirmLimit.retryAfterSeconds),
+    }
+  }
 
   // Ownership (IDOR): busca estritamente vinculada ao sessionUser.id
   const request = await prisma.profileChangeRequest.findFirst({
@@ -800,6 +859,14 @@ export async function confirmSensitiveFieldChangeAction(input: {
     console.error('[Profile Security] Erro ao aplicar alteração sensível:', error)
     return { success: false, error: 'Erro ao confirmar a alteração no banco de dados.' }
   }
+
+  await recordSecurityAuditLog({
+    action: 'PROFILE_SENSITIVE_CHANGE_CONFIRMED',
+    userId: sessionUser.id,
+    targetType: 'ProfileChangeRequest',
+    targetId: request.id,
+    metadata: { field },
+  })
 
   revalidatePath('/', 'layout')
   revalidatePath('/profile')

@@ -13,6 +13,7 @@ import { prisma } from '@/lib/prisma'
 import { isOrderFinalized } from '@/lib/order_presenter'
 import { releaseReservationAtomically } from '@/lib/stock/reservation_service'
 import { sendOrderReviewRequestEmail } from '@/lib/email/review_email'
+import { recordSecurityAuditLog } from '@/lib/security/audit_log'
 import type { SerializedUserReview } from '@/app/actions/review_actions'
 
 export interface SerializedClientOrderItem {
@@ -470,6 +471,18 @@ export async function cancelOrderByClientAction(
           actorUserId: user.id,
         })
       }
+    })
+
+    await recordSecurityAuditLog({
+      action: 'ORDER_CANCELLED',
+      userId: user.id,
+      targetType: 'Order',
+      targetId: orderId,
+      metadata: {
+        previousStatus: existingOrder.logisticsStatus,
+        paymentStatus: existingOrder.paymentStatus,
+        byAdmin: false,
+      },
     })
 
     revalidatePath('/profile/orders')

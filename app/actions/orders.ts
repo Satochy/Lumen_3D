@@ -8,6 +8,7 @@ import { LogisticsStatus, StockMovementType, OrderOccurrenceStatus, Prisma } fro
 import { revalidatePath } from 'next/cache'
 import { isOrderFinalized } from '@/lib/order_presenter'
 import { sendOrderReviewRequestEmail } from '@/lib/email/review_email'
+import { recordSecurityAuditLog } from '@/lib/security/audit_log'
 
 function getErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof Error) return err.message
@@ -213,6 +214,19 @@ async function setOrderLogisticsStatus(
         }
       }
     })
+
+    await recordSecurityAuditLog({
+      action: 'ORDER_CANCELLED',
+      userId: adminUserId,
+      targetType: 'Order',
+      targetId: orderId,
+      metadata: {
+        previousStatus: existingOrder.logisticsStatus,
+        newStatus: 'CANCELLED',
+        paymentStatus: existingOrder.paymentStatus,
+        byAdmin: true,
+      },
+    })
   } else {
     const updateData: Prisma.OrderUpdateInput = { logisticsStatus }
     if (logisticsStatus === 'DELIVERED') {
@@ -222,6 +236,19 @@ async function setOrderLogisticsStatus(
       where: { id: orderId },
       data: updateData,
     })
+
+    await recordSecurityAuditLog({
+      action: logisticsStatus === 'CANCELLED' ? 'ORDER_CANCELLED' : 'ADMIN_ORDER_UPDATED',
+      userId: adminUserId,
+      targetType: 'Order',
+      targetId: orderId,
+      metadata: {
+        previousStatus: existingOrder.logisticsStatus,
+        newStatus: logisticsStatus,
+        byAdmin: true,
+      },
+    })
+
     if (logisticsStatus === 'DELIVERED') {
       await sendOrderReviewRequestEmail(orderId)
     }
@@ -345,7 +372,7 @@ export async function updateOrderTrackingAction(
   markAsShipped: boolean = false
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    await requireAdmin()
+    const admin = await requireAdmin()
 
     const cleanCode = trackingCode.trim().toUpperCase()
 
@@ -361,6 +388,17 @@ export async function updateOrderTrackingAction(
     await prisma.order.update({
       where: { id: orderId },
       data: updateData,
+    })
+
+    await recordSecurityAuditLog({
+      action: 'ADMIN_ORDER_UPDATED',
+      userId: admin.id,
+      targetType: 'Order',
+      targetId: orderId,
+      metadata: {
+        operation: 'update_tracking',
+        markAsShipped,
+      },
     })
 
     revalidatePath('/admin/orders')
@@ -513,6 +551,19 @@ export async function dispatchOrderAction(
       },
     })
 
+    await recordSecurityAuditLog({
+      action: 'ADMIN_ORDER_UPDATED',
+      userId: admin.id,
+      targetType: 'Order',
+      targetId: orderId,
+      metadata: {
+        operation: 'dispatch',
+        previousStatus: order.logisticsStatus,
+        newStatus: 'SHIPPED',
+        isLocalDelivery: isLocal,
+      },
+    })
+
     revalidatePath('/admin/orders')
     revalidatePath('/admin')
     revalidatePath('/profile/orders')
@@ -576,6 +627,18 @@ export async function confirmLocalDeliveryAction(
         logisticsStatus: 'DELIVERED',
         deliveredAt: now,
         adminNotes: updatedNotes,
+      },
+    })
+
+    await recordSecurityAuditLog({
+      action: 'ADMIN_ORDER_UPDATED',
+      userId: admin.id,
+      targetType: 'Order',
+      targetId: orderId,
+      metadata: {
+        operation: 'confirm_local_delivery',
+        previousStatus: order.logisticsStatus,
+        newStatus: 'DELIVERED',
       },
     })
 
@@ -656,6 +719,18 @@ export async function finalizeOrderAdminAction(
         logisticsStatus: 'DELIVERED',
         deliveredAt: effectiveDeliveredAt,
         adminNotes: updatedNotes,
+      },
+    })
+
+    await recordSecurityAuditLog({
+      action: 'ADMIN_ORDER_UPDATED',
+      userId: admin.id,
+      targetType: 'Order',
+      targetId: orderId,
+      metadata: {
+        operation: 'finalize_admin',
+        previousStatus: order.logisticsStatus,
+        newStatus: 'DELIVERED',
       },
     })
 

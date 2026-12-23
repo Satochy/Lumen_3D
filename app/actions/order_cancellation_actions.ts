@@ -7,6 +7,7 @@ import { requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { releaseReservationAtomically } from '@/lib/stock/reservation_service'
 import { isOrderFinalized } from '@/lib/order_presenter'
+import { recordSecurityAuditLog } from '@/lib/security/audit_log'
 
 export interface CancelOrderAdminResponse {
   success: boolean
@@ -154,6 +155,18 @@ export async function cancelOrderAdminAction(
           actorUserId: admin.id,
         })
       }
+    })
+
+    await recordSecurityAuditLog({
+      action: 'ORDER_CANCELLED',
+      userId: admin.id,
+      targetType: 'Order',
+      targetId: orderId,
+      metadata: {
+        previousStatus: existingOrder.logisticsStatus,
+        paymentStatus: existingOrder.paymentStatus,
+        byAdmin: true,
+      },
     })
 
     revalidatePath('/admin/orders')

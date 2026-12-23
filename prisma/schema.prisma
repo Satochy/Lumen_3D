@@ -522,3 +522,47 @@ model ProfileChangeRequest {
   @@index([userId, field, status])
   @@map("profile_change_requests")
 }
+
+enum SecurityAuditAction {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  REGISTER
+  PASSWORD_RESET_REQUESTED
+  PASSWORD_UPDATED
+  PROFILE_SENSITIVE_CHANGE_REQUESTED
+  PROFILE_SENSITIVE_CHANGE_CONFIRMED
+  ORDER_CREATED
+  ORDER_CANCELLED
+  ORDER_REFUNDED
+  REVIEW_UPSERTED
+  ADMIN_ORDER_UPDATED
+  RATE_LIMIT_BLOCKED
+}
+
+model RateLimitEntry {
+  key         String   @id
+  count       Int      @default(1)
+  windowStart DateTime @default(now())
+  expiresAt   DateTime
+  updatedAt   DateTime @updatedAt
+
+  @@index([expiresAt])
+  @@map("rate_limit_entries")
+}
+
+model SecurityAuditLog {
+  id         String              @id @default(uuid())
+  userId     String?
+  action     SecurityAuditAction
+  targetType String?
+  targetId   String?
+  ipAddress  String?
+  userAgent  String?             @db.Text
+  metadata   Json?
+  createdAt  DateTime            @default(now())
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@index([createdAt])
+  @@map("security_audit_logs")
+}

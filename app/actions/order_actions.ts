@@ -17,6 +17,12 @@ import {
   sanitizeCEP,
   sanitizeCPF,
 } from '@/lib/shipping/shipping_utils'
+import {
+  checkRateLimit,
+  formatRetryMessage,
+  RATE_LIMIT_POLICIES,
+} from '@/lib/security/rate_limit'
+import { recordSecurityAuditLog } from '@/lib/security/audit_log'
 
 /** Dados de cada item enviados pelo cliente (preço e título do cliente são ignorados no servidor) */
 export interface OrderItemInput {
@@ -135,6 +141,24 @@ export async function createOrderAction(input: OrderInput): Promise<CreateOrderR
     return {
       success: false,
       error: 'Você precisa estar logado para finalizar o pedido.',
+    }
+  }
+
+  // 1.1 Rate limiting comercial (fail-open controlado)
+  const orderRateLimit = await checkRateLimit({
+    ...RATE_LIMIT_POLICIES.ORDER_CREATE,
+    identifier: user.id,
+  })
+  if (!orderRateLimit.allowed) {
+    await recordSecurityAuditLog({
+      action: 'RATE_LIMIT_BLOCKED',
+      userId: user.id,
+      targetType: 'Order',
+      metadata: { scope: RATE_LIMIT_POLICIES.ORDER_CREATE.scope },
+    })
+    return {
+      success: false,
+      error: formatRetryMessage(orderRateLimit.retryAfterSeconds),
     }
   }
 
@@ -490,6 +514,17 @@ export async function createOrderAction(input: OrderInput): Promise<CreateOrderR
       })
 
       return createdOrder
+    })
+
+    await recordSecurityAuditLog({
+      action: 'ORDER_CREATED',
+      userId: user.id,
+      targetType: 'Order',
+      targetId: order.id,
+      metadata: {
+        itemCount: verifiedOrderItems.length,
+        isLocalDelivery,
+      },
     })
 
     revalidatePath('/profile/orders')
