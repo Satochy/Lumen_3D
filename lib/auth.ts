@@ -1,6 +1,6 @@
 import { cache } from 'react'
 import { createClient } from '@/utils/supabase/server'
-import { prisma } from '@/lib/prisma'
+import { prisma, withTransientDbRetry } from '@/lib/prisma'
 import { redirect } from 'next/navigation'
 
 export interface User {
@@ -41,16 +41,20 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
     return null
   }
 
-  let dbUser = await prisma.user.findUnique({
-    where: { id: supabaseUser.id },
-    select: userSelectFields,
-  })
-
-  if (!dbUser && supabaseUser.email) {
-    dbUser = await prisma.user.findUnique({
-      where: { email: supabaseUser.email },
+  let dbUser = await withTransientDbRetry(() =>
+    prisma.user.findUnique({
+      where: { id: supabaseUser.id },
       select: userSelectFields,
     })
+  )
+
+  if (!dbUser && supabaseUser.email) {
+    dbUser = await withTransientDbRetry(() =>
+      prisma.user.findUnique({
+        where: { email: supabaseUser.email },
+        select: userSelectFields,
+      })
+    )
   }
 
   if (!dbUser) {

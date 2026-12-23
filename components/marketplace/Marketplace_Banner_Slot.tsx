@@ -1,3 +1,6 @@
+'use client'
+
+import { useEffect, useRef } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { Image as ImageIcon } from 'lucide-react'
@@ -11,7 +14,68 @@ interface MarketplaceBannerSlotProps {
   label: string
   priority?: boolean
   sizes?: string
+  allowAnimatedMedia?: boolean
+  isActive?: boolean
   className?: string
+}
+
+function getCleanMediaPath(url: string): string {
+  return url.trim().split(/[?#]/)[0].toLowerCase()
+}
+
+function isVideoMedia(url: string): boolean {
+  return getCleanMediaPath(url).endsWith('.mp4')
+}
+
+function isGifMedia(url: string): boolean {
+  return getCleanMediaPath(url).endsWith('.gif')
+}
+
+function BannerVideo({
+  src,
+  alt,
+  isActive,
+  className,
+}: {
+  src: string
+  alt: string
+  isActive: boolean
+  className: string
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    if (isActive) {
+      if (video.readyState > 0) {
+        video.currentTime = 0
+      }
+      const playPromise = video.play()
+      if (playPromise !== undefined) {
+        playPromise.catch(() => {
+          // Ignora eventual bloqueio de autoplay pelo navegador
+        })
+      }
+    } else {
+      video.pause()
+    }
+  }, [isActive, src])
+
+  return (
+    <video
+      ref={videoRef}
+      src={src}
+      autoPlay={isActive}
+      loop
+      muted
+      playsInline
+      preload={isActive ? 'auto' : 'metadata'}
+      aria-label={alt}
+      className={className}
+    />
+  )
 }
 
 export default function Marketplace_Banner_Slot({
@@ -23,9 +87,15 @@ export default function Marketplace_Banner_Slot({
   label,
   priority = false,
   sizes = '(max-width: 768px) 100vw, 1280px',
+  allowAnimatedMedia = false,
+  isActive = true,
   className = '',
 }: MarketplaceBannerSlotProps) {
-  if (!imageUrl) {
+  const resolvedImageUrl = imageUrl?.trim() || null
+  const resolvedMobileImageUrl = mobileImageUrl?.trim() || null
+  const resolvedAlt = alt?.trim() || label
+
+  if (!resolvedImageUrl) {
     return (
       <div
         role="img"
@@ -72,40 +142,59 @@ export default function Marketplace_Banner_Slot({
     )
   }
 
-  const hasDedicatedMobileArt = Boolean(mobileImageUrl)
+  const hasDedicatedMobileArt = Boolean(resolvedMobileImageUrl)
+  const zoomClass =
+    'group-hover/banner:scale-[1.02] transition-transform duration-500 ease-out'
+
+  const renderMedia = (src: string, mediaSizes: string, visibilityClass = '') => {
+    if (allowAnimatedMedia && isVideoMedia(src)) {
+      return (
+        <BannerVideo
+          src={src}
+          alt={resolvedAlt}
+          isActive={isActive}
+          className={`w-full h-full object-cover ${zoomClass}${visibilityClass ? ` ${visibilityClass}` : ''}`}
+        />
+      )
+    }
+
+    if (allowAnimatedMedia && isGifMedia(src)) {
+      return (
+        <Image
+          src={src}
+          alt={resolvedAlt}
+          fill
+          unoptimized
+          priority={priority}
+          sizes={mediaSizes}
+          className={`object-cover ${zoomClass}${visibilityClass ? ` ${visibilityClass}` : ''}`}
+        />
+      )
+    }
+
+    return (
+      <Image
+        src={src}
+        alt={resolvedAlt}
+        fill
+        priority={priority}
+        sizes={mediaSizes}
+        className={`object-cover ${zoomClass}${visibilityClass ? ` ${visibilityClass}` : ''}`}
+      />
+    )
+  }
 
   const bannerMedia = (
     <div
       className={`group/banner relative w-full h-full overflow-hidden bg-[#0a0e1a] border border-slate-800/80 hover:border-cyan-500/40 transition-colors duration-300 ${className}`}
     >
-      {hasDedicatedMobileArt && mobileImageUrl ? (
+      {hasDedicatedMobileArt && resolvedMobileImageUrl ? (
         <>
-          <Image
-            src={mobileImageUrl}
-            alt={alt}
-            fill
-            priority={priority}
-            sizes="100vw"
-            className="sm:hidden object-cover group-hover/banner:scale-[1.02] transition-transform duration-500 ease-out"
-          />
-          <Image
-            src={imageUrl}
-            alt={alt}
-            fill
-            priority={priority}
-            sizes={sizes}
-            className="hidden sm:block object-cover group-hover/banner:scale-[1.02] transition-transform duration-500 ease-out"
-          />
+          {renderMedia(resolvedMobileImageUrl, '100vw', 'sm:hidden')}
+          {renderMedia(resolvedImageUrl, sizes, 'hidden sm:block')}
         </>
       ) : (
-        <Image
-          src={imageUrl}
-          alt={alt}
-          fill
-          priority={priority}
-          sizes={sizes}
-          className="object-cover group-hover/banner:scale-[1.02] transition-transform duration-500 ease-out"
-        />
+        renderMedia(resolvedImageUrl, sizes)
       )}
     </div>
   )

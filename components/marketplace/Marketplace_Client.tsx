@@ -22,7 +22,11 @@ import {
   X,
 } from 'lucide-react'
 import type { PublicProduct } from '@/lib/product_helpers'
-import { HERO_BANNER_SLOTS, PROMO_BANNER_SLOTS } from '@/lib/marketplace_banners'
+import {
+  DEFAULT_HERO_SLIDE_DURATION_SECONDS,
+  HERO_BANNER_SLOTS,
+  PROMO_BANNER_SLOTS,
+} from '@/lib/marketplace_banners'
 import {
   getCategoryIcon,
   normalizeCategoryKey,
@@ -152,7 +156,7 @@ export default function Marketplace_Client({
   const [heroIndex, setHeroIndex] = useState(0)
   const [isHeroPaused, setIsHeroPaused] = useState(false)
   const hasAnyFilledHeroArt = useMemo(
-    () => HERO_BANNER_SLOTS.some((slot) => Boolean(slot.imageUrl)),
+    () => HERO_BANNER_SLOTS.some((slot) => Boolean(slot.imageUrl?.trim())),
     []
   )
 
@@ -188,14 +192,19 @@ export default function Marketplace_Client({
     }
   }, [openDropdown])
 
-  // Rotação suave opcional do Hero quando houver arte publicada
+  // Rotação automática do Hero respeitando o tempo individual (`durationSeconds`) de cada slide
   useEffect(() => {
     if (!hasAnyFilledHeroArt || isHeroPaused || HERO_BANNER_SLOTS.length <= 1) return
-    const timer = window.setInterval(() => {
+    const currentSlot = HERO_BANNER_SLOTS[heroIndex]
+    const durationSeconds =
+      typeof currentSlot?.durationSeconds === 'number' && currentSlot.durationSeconds > 0
+        ? currentSlot.durationSeconds
+        : DEFAULT_HERO_SLIDE_DURATION_SECONDS
+    const timer = window.setTimeout(() => {
       setHeroIndex((prev) => (prev + 1) % HERO_BANNER_SLOTS.length)
-    }, 6000)
-    return () => window.clearInterval(timer)
-  }, [hasAnyFilledHeroArt, isHeroPaused])
+    }, durationSeconds * 1000)
+    return () => window.clearTimeout(timer)
+  }, [hasAnyFilledHeroArt, isHeroPaused, heroIndex])
 
   // Produtos da vitrine "Destaques para Você": prioriza `isFeatured === true` e completa com recentes
   const featuredProducts = useMemo(() => {
@@ -647,7 +656,9 @@ export default function Marketplace_Client({
                     recommendedSize={slot.recommendedSize}
                     label={slot.label}
                     priority={index === 0}
-                    sizes="(max-width: 1280px) 100vw, 1280px"
+                    sizes="100vw"
+                    allowAnimatedMedia
+                    isActive={isActive}
                     className="rounded-2xl sm:rounded-3xl"
                   />
                 </div>
